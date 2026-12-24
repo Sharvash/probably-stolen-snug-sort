@@ -16,16 +16,22 @@
 - Если игра не принимает новое место предмета, он остаётся, где был. При любой ошибке возвращается старая раскладка.
 - Машины, которым важно соседство (питание, Repackager), перед сортировкой закрепите: мод о соседстве не знает.
 
-## Сборка
+## Сборка и установка на Windows
 
-Нужны .NET SDK 8 и файлы игры: скопируйте `Probably Stolen_Data\Managed` из папки игры сюда под именем `Managed`.
+Нужны [Git](https://git-scm.com/download/win) и .NET SDK 8 (`winget install Microsoft.DotNet.SDK.8`). Игру закройте.
 
-```sh
-dotnet build SnugSort.csproj -c Release
+```powershell
+git clone https://github.com/Sharvash/probably-stolen-snug-sort.git
+cd probably-stolen-snug-sort
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Готовый мод появится в `dist/SnugSort`. Эту папку целиком положите в `Probably Stolen\Mods\`.
-`Managed` в git не попадает: это файлы игры, их нельзя распространять.
+Скрипт находит игру в библиотеках Steam, собирает мод и кладёт его в `Probably Stolen\Mods\SnugSort`.
+Если игра не нашлась, укажите папку: `-GameDir "D:\Games\Probably Stolen"`.
+Затем включите мод в меню Mods и перезапустите игру. Для обновления: `git pull` и снова `install.ps1`.
+
+Без установки: `dotnet build SnugSort.csproj -c Release -p:ManagedDir=<папка Managed игры>`, результат в `dist/SnugSort`.
+Файлы игры в git не кладите: их нельзя распространять.
 
 ## Проверка без игры
 

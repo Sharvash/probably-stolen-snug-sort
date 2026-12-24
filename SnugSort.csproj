@@ -17,7 +17,8 @@
   <Target Name="NeedGame" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll')" Text="Assembly-CSharp.dll not found in $(ManagedDir)" />
   </Target>
-  <Target Name="Pack" AfterTargets="Build">
+  <!-- Not "Pack": the SDK has a target of that name, which would replace this one. -->
+  <Target Name="AssembleMod" AfterTargets="Build">
     <ItemGroup><Csv Include="Localization/*.csv" /></ItemGroup>
     <Copy SourceFiles="$(TargetPath);manifest.xml" DestinationFolder="$(ModDir)" />
     <Copy SourceFiles="@(Csv)" DestinationFolder="$(ModDir)/Localization" />
