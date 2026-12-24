@@ -1,0 +1,45 @@
+[h1]Snug Sort[/h1]
+Adds two rows to the game's own sort menu (right-click an empty cell of a container):
+[list]
+[*][b]Top · Compact[/b]: fills the rows completely and leaves the free cells at the bottom right.
+[*][b]Top · Compact by Type[/b]: weapons with weapons, food with food, and still compact.
+[/list]
+Identical items are kept together where possible. The new rows are turquoise, so you can tell them from the game's own.
+
+[b]No cheats.[/b] It only moves and turns items. The mod asks for no permissions.
+
+[list]
+[*]Pinned items stay where they are.
+[*]The game's Undo sort works for these rows too.
+[*]If the game refuses a new place for an item, that item stays put. On any error the old layout comes back.
+[*]Settings (gear icon in the Mods menu): sorting quality (Fast, Normal, Best) and whether items may be turned.
+[/list]
+
+[b]Good to know[/b]
+[list]
+[*]The mod does not know which machines need their neighbours. Pin those before sorting.
+[*]Some shapes and pinned items make a layout without holes impossible. Then it leaves as few as it can find.
+[*]Not tested together with other sorting mods.
+[/list]
+
+[h1]По-русски[/h1]
+Добавляет два пункта в стандартное меню сортировки (правый клик по пустой клетке контейнера):
+[list]
+[*][b]…как можно плотнее[/b]: ряды заполнены целиком, свободные клетки остаются внизу справа.
+[*][b]…плотно по типам предметов[/b]: оружие к оружию, еда к еде, и тоже компактно.
+[/list]
+Одинаковые предметы по возможности лежат рядом. Новые пункты выделены бирюзовым.
+
+[b]Без читов.[/b] Мод только перекладывает и поворачивает предметы. Разрешений не просит.
+
+[list]
+[*]Закреплённые предметы остаются на месте.
+[*]Стандартная отмена сортировки работает и для этих пунктов.
+[*]Если игра не принимает новое место предмета, он остаётся, где был. При любой ошибке возвращается старая раскладка.
+[*]В настройках (шестерёнка в меню модов): качество сортировки и поворот предметов.
+[/list]
+
+[b]Важно:[/b] машины, которым нужны соседи, перед сортировкой закрепите. С другими модами на сортировку совместная работа не проверялась.
+
+[h1]Credits[/h1]
+The way the mod works with the game's menu and inventory follows SmartInventoryArrange (MIT license, included in the mod folder). The packing algorithm is its own.

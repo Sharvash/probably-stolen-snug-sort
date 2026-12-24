@@ -20,7 +20,7 @@
   <!-- Not "Pack": the SDK has a target of that name, which would replace this one. -->
   <Target Name="AssembleMod" AfterTargets="Build">
     <ItemGroup><Csv Include="Localization/*.csv" /></ItemGroup>
-    <Copy SourceFiles="$(TargetPath);manifest.xml" DestinationFolder="$(ModDir)" />
+    <Copy SourceFiles="$(TargetPath);manifest.xml;THIRD-PARTY-LICENSE.txt;workshop/preview.png" DestinationFolder="$(ModDir)" />
     <Copy SourceFiles="@(Csv)" DestinationFolder="$(ModDir)/Localization" />
   </Target>
 </Project>

@@ -38,6 +38,16 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 Без установки: `dotnet build SnugSort.csproj -c Release -p:ManagedDir=<папка Managed игры>`, результат в `dist/SnugSort`.
 Файлы игры в git не кладите: их нельзя распространять.
 
+## Публикация в Steam Workshop
+
+```powershell
+powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <логин Steam> -Note "Что изменилось"
+```
+
+Скрипт собирает мод, при первом запуске скачивает steamcmd и загружает мод. Первая загрузка создаёт скрытую страницу.
+Её номер сохраняется в `workshop/item-id.txt`: закоммитьте этот файл, иначе следующая загрузка создаст вторую страницу.
+Описание и картинка лежат в `workshop/`. Описание на странице при каждой загрузке заменяется текстом из файла.
+
 ## Проверка без игры
 
 ```sh
