@@ -33,7 +33,17 @@ static class GameTests
     public static int Run()
     {
         new ModEntry().Init(new ModManifest());
-        ModEntry.BudgetMs!.Value = 200;
+        foreach (var (vanilla, word, want) in new[]
+        {
+            ("Top · Largest First", "Compact", "Top · Compact"), ("Вверх (сначала крупные)", "Плотно по типам", "Вверх (плотно по типам)"),
+            ("靠上排列·大件优先", "Compact", "靠上排列·Compact"), ("往上排列（大件優先）", "Compact", "往上排列（Compact）"),
+            ("Сортировать: сначала крупные", "Плотно", "Сортировать: плотно"), ("Крупные сверху", "Плотно", "Плотно"), ("", "Плотно", "Плотно"),
+        })
+            Check(MenuLabel.Like(vanilla, word) == want, $"label: \"{vanilla}\" gives \"{MenuLabel.Like(vanilla, word)}\"");
+        Check(ModEntry.BudgetMs == 1000, "quality: normal by default");
+        ModEntry.Quality!.Value = "something old"; Check(ModEntry.BudgetMs == 1000, "quality: an unknown saved value means normal");
+        ModEntry.Quality.Value = ModEntry.Qualities[2]; Check(ModEntry.BudgetMs == 3000, "quality: best");
+        ModEntry.Quality.Value = ModEntry.Qualities[0]; Check(ModEntry.BudgetMs == 300, "quality: fast");
         foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
         {
             var inv = Box(); string before = State(inv); int rows = Rows(inv);
@@ -71,7 +81,7 @@ static class GameTests
             OpenPatch.Postfix(menu, true); OpenPatch.Postfix(menu, true);
             var grid = (GridPixelElement)menu.Window.childElement!;
             string rows = string.Join(" ", Enumerable.Range(0, grid.gridHeight).Select(y => ((RichTextElement)grid.GetElement(0, y)!).text));
-            Check(rows == "menu_compact menu_by_type vanilla0 vanilla1 vanilla2 vanilla3 vanilla4", "menu: two new rows once, the game's rows kept");
+            Check(rows == "Top · Menu_compact Top · Menu_by_type vanilla0 vanilla1 vanilla2 vanilla3 vanilla4", "menu: two new rows once, the game's rows kept");
             Check(ClickPatch.Prefix(menu, (RichTextElement)grid.GetElement(0, 2)!), "menu: the game handles its own rows");
             string before = State(inv);
             Check(!ClickPatch.Prefix(menu, (RichTextElement)grid.GetElement(0, 1)!) && State(inv) != before && !menu.Window.Visible, "menu: our row sorts and closes the menu");

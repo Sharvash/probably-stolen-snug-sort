@@ -42,8 +42,9 @@ namespace SnugSort
                 for (int x = 0; x < old.gridWidth; x++)
                     if (old.GetElement(x, y) is PixelElement element) rows.Add((element, x, y));
             int width = window.widthPixels, height = window.heightPixels, rowHeight = Math.Max(1, sample.heightPixels);
-            RichTextElement compact = Button(menu, sample, width, rowHeight, ModEntry.Text("menu_compact"));
-            RichTextElement byType = Button(menu, sample, width, rowHeight, ModEntry.Text("menu_by_type"));
+            string? vanilla = VanillaRow();
+            RichTextElement compact = Button(menu, sample, width, rowHeight, Label(vanilla, "menu_compact"));
+            RichTextElement byType = Button(menu, sample, width, rowHeight, Label(vanilla, "menu_by_type"));
             int gapX = (int)SpacingX.GetValue(old)!, gapY = (int)SpacingY.GetValue(old)!;
             var grid = new GridPixelElement(old.gridWidth, old.gridHeight + 2, false).SetSpacing(gapX, gapY);
             grid.justifyWidth = old.justifyWidth;
@@ -73,6 +74,20 @@ namespace SnugSort
                 window.Validate();
                 throw;
             }
+        }
+
+        /// <summary>The game's "to the top, largest first" in the player's language: our rows fill from the top as well.</summary>
+        private static string? VanillaRow()
+        {
+            try { return LocHelper.GetLocalizedMechanic("handler_btn_sort_big"); }
+            catch (Exception ex) { ModEntry.Log?.Warning("The game's sort menu text could not be read: " + ex.Message); return null; }
+        }
+
+        private static string Label(string? vanilla, string key)
+        {
+            string label = MenuLabel.Like(vanilla, ModEntry.Text(key));
+            ModEntry.Log?.Log($"Menu row \"{label}\", worded after \"{vanilla}\".");
+            return label;
         }
 
         private static void Need(bool done) { if (!done) throw new InvalidOperationException("The sort menu is built differently now."); }

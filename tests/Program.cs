@@ -64,7 +64,7 @@ string Draw(PackProblem p, Spot[] spots, Func<PackItem, char> letter)
 
 // The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
 var box = RealBox.Load();
-foreach (int ms in new[] { 150, 300, 1000 })
+foreach (int ms in new[] { 150, 300, 1000, 3000 })
     foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     {
         var r = new Packer(box, mode).Solve(ms);

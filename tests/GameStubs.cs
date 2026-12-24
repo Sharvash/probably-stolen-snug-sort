@@ -18,6 +18,7 @@ public class ConfigEntry<T> { public T Value = default!; }
 public class ModConfig
 {
     public ConfigEntry<bool> Define(string key, bool value, string section, Func<string> label, Func<string>? tooltip = null, bool requiresRestart = false) => new() { Value = value };
+    public ConfigEntry<string> Define(string key, string value, string section, Func<string> label, string[]? choices = null, Func<string>? tooltip = null, bool requiresRestart = false) => new() { Value = value };
     public ConfigEntry<int> Define(string key, int value, string section, Func<string> label, int? min = null, int? max = null, Func<string>? tooltip = null, bool requiresRestart = false) => new() { Value = value };
 }
 public static class ModHelper
@@ -32,6 +33,12 @@ public static class ModHelper
         onFinished?.Invoke();
         return true;
     }
+}
+
+public static class LocHelper
+{
+    public static string Row = "Top · Largest First";
+    public static string GetLocalizedMechanic(string key, params object[] args) => key == "handler_btn_sort_big" ? Row : key;
 }
 
 public class TagSystem { }

@@ -52,7 +52,7 @@ namespace SnugSort
                 if (!InventorySortHelper.MaySort(inventory) || !InventorySortHelper.CanSort(inventory)) return;
                 Snapshot? snapshot = Read(inventory, keep);
                 if (snapshot == null || snapshot.Movables.Count == 0) return;
-                int budget = ModEntry.BudgetMs?.Value ?? 1000;
+                int budget = ModEntry.BudgetMs;
                 PackResult? result = null;
                 Exception? error = null;
                 // The background part sees only plain numbers, never a game object.
