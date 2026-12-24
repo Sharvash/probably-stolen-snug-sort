@@ -1,5 +1,5 @@
-menu_compact,Compact
-menu_by_type,Compact by Type
+menu_compact,Top · Compact
+menu_by_type,Top · Compact by Type
 cfg_rotate,Rotate items
 cfg_rotate_tip,Off: items keep the way they are turned now. The result is less compact.
 cfg_quality,Sorting quality

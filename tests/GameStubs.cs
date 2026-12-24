@@ -35,12 +35,6 @@ public static class ModHelper
     }
 }
 
-public static class LocHelper
-{
-    public static string Row = "Top · Largest First";
-    public static string GetLocalizedMechanic(string key, params object[] args) => key == "handler_btn_sort_big" ? Row : key;
-}
-
 public class TagSystem { }
 public class GridShape
 {
@@ -122,7 +116,7 @@ public class PixelWindow : PixelElement
 }
 public class ItemContextHandler
 {
-    PixelWindow sortWindow = new() { widthPixels = 100, heightPixels = 90 }; GameGridInventory? currentInventory; RenderHandler.ColorPalette textColor; RichTextElement buttonSortSmallEnd;
+    PixelWindow sortWindow = new() { widthPixels = 104, heightPixels = 90 }; GameGridInventory? currentInventory; RenderHandler.ColorPalette textColor; RichTextElement buttonSortSmallEnd;
     public ItemContextHandler(GameGridInventory inv)
     {
         currentInventory = inv; var g = new GridPixelElement(1, 5, false).SetSpacing(0, 1); buttonSortSmallEnd = null!;

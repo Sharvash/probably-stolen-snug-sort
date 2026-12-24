@@ -41,10 +41,11 @@ namespace SnugSort
             for (int y = 0; y < old.gridHeight; y++)
                 for (int x = 0; x < old.gridWidth; x++)
                     if (old.GetElement(x, y) is PixelElement element) rows.Add((element, x, y));
+            int rowWidth = sample.widthPixels;   // not the window's: that one includes its frame
+            foreach (var row in rows) rowWidth = Math.Max(rowWidth, row.element.widthPixels);
             int width = window.widthPixels, height = window.heightPixels, rowHeight = Math.Max(1, sample.heightPixels);
-            string? vanilla = VanillaRow();
-            RichTextElement compact = Button(menu, sample, width, rowHeight, Label(vanilla, "menu_compact"));
-            RichTextElement byType = Button(menu, sample, width, rowHeight, Label(vanilla, "menu_by_type"));
+            RichTextElement compact = Button(menu, sample, rowWidth, rowHeight, ModEntry.Text("menu_compact"));
+            RichTextElement byType = Button(menu, sample, rowWidth, rowHeight, ModEntry.Text("menu_by_type"));
             int gapX = (int)SpacingX.GetValue(old)!, gapY = (int)SpacingY.GetValue(old)!;
             var grid = new GridPixelElement(old.gridWidth, old.gridHeight + 2, false).SetSpacing(gapX, gapY);
             grid.justifyWidth = old.justifyWidth;
@@ -57,7 +58,7 @@ namespace SnugSort
                 Need(grid.AttachPos(byType, 0, 1));
                 foreach (var (element, x, y) in rows) Need(grid.AttachPos(element, x, y + 2));
                 Need(window.Attach(grid));
-                window.ResizePixels(Math.Max(width, Math.Max(compact.widthPixels, byType.widthPixels)), height + 2 * (rowHeight + Math.Max(0, gapY)));
+                window.ResizePixels(width + Math.Max(0, Math.Max(compact.widthPixels, byType.widthPixels) - rowWidth), height + 2 * (rowHeight + Math.Max(0, gapY)));
                 window.Validate();
                 _window = window; _grid = grid; _compact = compact; _byType = byType;
             }
@@ -74,20 +75,6 @@ namespace SnugSort
                 window.Validate();
                 throw;
             }
-        }
-
-        /// <summary>The game's "to the top, largest first" in the player's language: our rows fill from the top as well.</summary>
-        private static string? VanillaRow()
-        {
-            try { return LocHelper.GetLocalizedMechanic("handler_btn_sort_big"); }
-            catch (Exception ex) { ModEntry.Log?.Warning("The game's sort menu text could not be read: " + ex.Message); return null; }
-        }
-
-        private static string Label(string? vanilla, string key)
-        {
-            string label = MenuLabel.Like(vanilla, ModEntry.Text(key));
-            ModEntry.Log?.Log($"Menu row \"{label}\", worded after \"{vanilla}\".");
-            return label;
         }
 
         private static void Need(bool done) { if (!done) throw new InvalidOperationException("The sort menu is built differently now."); }
