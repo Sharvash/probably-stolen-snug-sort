@@ -62,9 +62,21 @@ string Draw(PackProblem p, Spot[] spots, Func<PackItem, char> letter)
     return string.Join("\n", g.Select(r => new string(r)));
 }
 
+// The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
+var box = RealBox.Load();
+foreach (int ms in new[] { 150, 300, 1000 })
+    foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+    {
+        var r = new Packer(box, mode).Solve(ms);
+        bool ok = Valid(box, r.Spots) && r.After.Stray == 0;
+        if (!ok) bad++;
+        Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}real container, {mode}, {ms} ms: {r.Before} -> {r.After}, {r.Tries} tries");
+        if (ms == 1000) Console.WriteLine(Draw(box, r.Spots, i => i.Type == "MACHINE" ? 'M' : i.Type == "MATERIAL" ? 'A' : i.Type == "MEDICAL" ? '+' : i.Type[0]));
+    }
+
 foreach (var (w, h, fill, walls) in new[] { (8, 6, .75, 0), (12, 8, .7, 0), (12, 8, .85, 0), (24, 10, .7, 0), (24, 10, .85, 4), (30, 30, .75, 0) })
 {
-    double sr = 0, sf = 0, lb = 0, cr = 0, cf = 0, ct = 0, tr = 0, tf = 0, tt = 0, shelfTypes = 0, types = 0; int n = 0, items = 0, tries = 0; long ms = 0;
+    double sr = 0, sf = 0, sh = 0, ch = 0, th = 0, lb = 0, cr = 0, cf = 0, ct = 0, tr = 0, tf = 0, tt = 0, shelfTypes = 0, types = 0; int n = 0, items = 0, tries = 0; long ms = 0;
     for (int seed = 0; n < cases && seed < 2000; seed++)
     {
         var rnd = new Random(seed * 7919 + w * h);
@@ -81,15 +93,15 @@ foreach (var (w, h, fill, walls) in new[] { (8, 6, .75, 0), (12, 8, .7, 0), (12,
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var c = new Packer(p, PackMode.Compact).Solve(budget); ms = Math.Max(ms, clock.ElapsedMilliseconds);
         var t = new Packer(p, PackMode.ByType).Solve(budget);
-        if (!Valid(p, c.Spots) || !Valid(p, t.Spots) || c.After.Cost > c.Before.Cost || t.After.Cost > t.Before.Cost) { bad++; Console.WriteLine($"INVALID {w}x{h} seed {seed}"); }
+        if (!Valid(p, c.Spots) || !Valid(p, t.Spots) || c.After.Rank > c.Before.Rank || t.After.Rank > t.Before.Rank) { bad++; Console.WriteLine($"INVALID {w}x{h} seed {seed}"); }
         tries += c.Tries; lb += Math.Ceiling(area / (double)w);
-        sr += c.Before.Rows; sf += c.Before.LargestFree; shelfTypes += c.Before.TypeBlocks; types += list.Select(i => i.Type).Distinct().Count();
+        sh += c.Before.Stray; ch += c.After.Stray; th += t.After.Stray; sr += c.Before.Rows; sf += c.Before.LargestFree; shelfTypes += c.Before.TypeBlocks; types += list.Select(i => i.Type).Distinct().Count();
         cr += c.After.Rows; cf += c.After.LargestFree; ct += c.After.TypeBlocks; tr += t.After.Rows; tf += t.After.LargestFree; tt += t.After.TypeBlocks;
         if (n == 1 && (w == 12 || w == 24) && fill < .8)
             Console.WriteLine($"shelf:\n{Draw(p, spots, i => i.Type[0])}\ncompact:\n{Draw(p, c.Spots, i => i.Type[0])}\nby type:\n{Draw(p, t.Spots, i => i.Type[0])}\n");
     }
     if (n == 0) { Console.WriteLine($"{w}x{h} fill {fill}: no case where shelves fit"); continue; }
-    Console.WriteLine($"{w}x{h} fill {fill:P0} walls {walls}, {n} cases, ~{items / n} items, {tries / n} tries, max {ms} ms | rows: bound {lb / n:F1} shelf {sr / n:F1} compact {cr / n:F1} type {tr / n:F1} | largest free: {sf / n:F0} / {cf / n:F0} / {tf / n:F0} | type blocks (min {types / n:F1}): {shelfTypes / n:F1} / {ct / n:F1} / {tt / n:F1}");
+    Console.WriteLine($"{w}x{h} fill {fill:P0} walls {walls}, {n} cases, ~{items / n} items, {tries / n} tries, max {ms} ms | rows: bound {lb / n:F1} shelf {sr / n:F1} compact {cr / n:F1} type {tr / n:F1} | holes: {sh / n:F1} / {ch / n:F1} / {th / n:F1} | largest free: {sf / n:F0} / {cf / n:F0} / {tf / n:F0} | type blocks (min {types / n:F1}): {shelfTypes / n:F1} / {ct / n:F1} / {tt / n:F1}");
 }
 Console.WriteLine(bad == 0 ? "OK: every layout is valid and no worse than the start" : $"FAILED: {bad}");
 return bad;

@@ -62,8 +62,11 @@ namespace SnugSort.Core
     {
         public bool Complete;
         public int Rows, LargestFree, TypeBlocks, IdBlocks;
-        public double Cost;
-        public override string ToString() => $"rows={Rows} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
+        /// <summary>Free cells that are not at the very end (the last cells, read row by row), and how many rows too high they are.</summary>
+        public int Stray, StrayRows;
+        /// <summary>Cost guides the search, which may pass through layouts with holes. Rank picks the result: fewest holes first.</summary>
+        public double Cost, Rank;
+        public override string ToString() => $"rows={Rows} holes={Stray} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
     }
 
     internal static class Bits
@@ -150,37 +153,34 @@ namespace SnugSort.Core
                 Stats s = Decode(plan, spots);
                 result.Tries++;
                 if (s.Cost < currentCost) { current = plan; currentCost = s.Cost; }
-                if (s.Complete && s.Cost < result.After.Cost - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = plan; }
+                if (s.Complete && s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = plan; }
                 if (clock.ElapsedMilliseconds >= budgetMs) return result;
             }
 
-            // Three passes, each cooling down from the best plan known so far.
-            const int passes = 3;
-            int lastGain = 0;
+            // Several passes, each cooling down from the best plan known so far. Small containers run out of tries, big ones of time.
+            const int passes = 4;
+            int perPass = Math.Min(maxTries / passes, 1500 + 500 * _n);
+            double hot = _mode == PackMode.Compact ? 10 : 14;
             for (int pass = 0; pass < passes; pass++)
             {
                 if (best != null) { current = best.Clone(); currentCost = result.After.Cost; }
-                double hot = _mode == PackMode.Compact ? 12 : 16;
-                double from = budgetMs * (double)pass / passes, to = budgetMs * (double)(pass + 1) / passes;
-                double heat = hot;
-                while (true)
+                double from = clock.Elapsed.TotalMilliseconds, to = budgetMs * (double)(pass + 1) / passes, heat = hot;
+                for (int tries = 0; tries < perPass; tries++)
                 {
-                    if ((result.Tries & 15) == 0)
+                    if ((tries & 15) == 0)
                     {
                         double now = clock.Elapsed.TotalMilliseconds;
-                        if (now >= to || result.Tries >= maxTries) break;
+                        if (now >= to) break;
                         if (cancelled != null && cancelled()) return result;
-                        heat = hot * Math.Pow(0.02, Math.Max(0, now - from) / (to - from));
+                        heat = hot * Math.Pow(0.02, Math.Max((now - from) / (to - from), tries / (double)perPass));
                     }
-                    if (result.Improved && result.Tries - lastGain > 4000 + 60 * _n) break;
                     Plan next = Mutate(current!);
                     Stats s = Decode(next, spots);
                     result.Tries++;
-                    if (s.Complete && s.Cost < result.After.Cost - 1e-9)
-                    { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = next; lastGain = result.Tries; }
+                    if (s.Complete && s.Rank < result.After.Rank - 1e-9)
+                    { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = next; }
                     if (s.Cost <= currentCost || NextDouble() < Math.Exp((currentCost - s.Cost) / heat)) { current = next; currentCost = s.Cost; }
                 }
-                lastGain = result.Tries;
             }
             return result;
         }
@@ -325,14 +325,32 @@ namespace SnugSort.Core
             var s = new Stats { Complete = missing == 0 };
             for (int i = 0; i < _n; i++) if (spots[i].Pose >= 0) s.Rows = Math.Max(s.Rows, spots[i].Y + _p.Items[i].Poses[spots[i].Pose].Height);
             s.LargestFree = LargestFree();
+            CountStray(ref s);
             for (int t = 0; t < _types; t++) s.TypeBlocks += Blocks(_typeOcc[t]);
             for (int d = 0; d < _ids; d++) s.IdBlocks += Blocks(_idOcc[d]);
-            // Units: about one cell of free space. In ByType one more row is worth it only if it joins several scattered blocks.
-            s.Cost = _mode == PackMode.Compact
-                ? s.Rows * 2.0 * _w - s.LargestFree * 1.0 + s.IdBlocks * 0.2
-                : s.Rows * 1.5 * _w - s.LargestFree * 0.5 + s.TypeBlocks * 6.0 + s.IdBlocks * 1.0;
+            // First of all no holes: rows are full and the free cells are the last ones. Types and names come after that.
+            s.Cost = s.Stray * 4.0 + s.StrayRows * 1.0 + s.Rows * 0.5 * _w - s.LargestFree * 0.1;
+            s.Cost += _mode == PackMode.Compact ? s.IdBlocks * 0.6 : s.TypeBlocks * 6.0 + s.IdBlocks * 0.7;
             s.Cost += missing * 1000.0;
+            s.Rank = s.Cost + s.Stray * 1000.0;
             return s;
+        }
+
+        private void CountStray(ref Stats s)
+        {
+            int free = 0, end = -1;
+            for (int y = 0; y < _h; y++) free += Bits.Count(~_occ[y] & _full);
+            for (int y = _h - 1; y >= 0; y--)
+            {
+                ulong usable = ~_p.Blocked[y] & _full, tail = usable;
+                int room = Bits.Count(usable);
+                for (int skip = room - free; skip > 0 && tail != 0; skip--) tail &= tail - 1;   // the row where the tail begins
+                free = Math.Max(0, free - room);
+                if (free == 0 && end < 0) end = y;
+                int stray = Bits.Count(~_occ[y] & usable & ~tail);
+                s.Stray += stray;
+                if (end >= 0) s.StrayRows += stray * (end - y);
+            }
         }
 
         private int Blocks(ulong[] board)
