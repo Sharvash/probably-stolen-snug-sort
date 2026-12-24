@@ -1,29 +1,37 @@
 # Snug Sort
 
-Мод для [Probably Stolen](https://store.steampowered.com/app/4348910/). Добавляет в меню сортировки контейнера два пункта:
+English | [Русский](README.ru.md)
 
-- **…как можно плотнее**: ряды заполнены целиком, свободные клетки остаются в конце, внизу справа.
-- **…плотно по типам предметов**: оружие к оружию, еда к еде, свободные клетки тоже внизу справа.
+A mod for [Probably Stolen](https://store.steampowered.com/app/4348910/). It adds two rows to a container's sort menu:
 
-В обоих режимах одинаковые предметы по возможности лежат рядом.
+- **Top · Compact**: rows are filled completely, the free cells stay at the end, at the bottom right.
+- **Top · Compact by Type**: weapons with weapons, food with food, free cells at the bottom right as well.
 
-Если формы предметов или закреплённые вещи не дают уложить всё без дырок, мод оставляет их как можно меньше.
+Both keep identical items together where possible.
 
-Ничего другого в игре не меняет: ни денег, ни предметов, ни шансов. Разрешений не просит, файлы и сеть не использует.
+When item shapes or pinned items make a layout without holes impossible, the mod leaves as few as it can find.
 
-## Как работает
+It changes nothing else in the game: no money, no items, no odds. It asks for no permissions and uses neither files nor the network.
 
-- Правый клик по пустой клетке контейнера, затем один из двух верхних пунктов. Они подписаны в том же стиле, что и стандартные, но выделены бирюзовым.
-- Закреплённые в игре предметы остаются на месте. Стандартные сортировки и их отмена работают как раньше,
-  отмена действует и на этот мод.
-- Предметы поворачиваются (можно отключить в настройках мода), но не отражаются. Ящики снабжения не поворачиваются.
-- В настройках мода есть качество сортировки: быстро (0,3 с), обычно (1 с) и качественно (3 с, для больших складов).
-- Если игра не принимает новое место предмета, он остаётся, где был. При любой ошибке возвращается старая раскладка.
-- Машины, которым важно соседство (питание, Repackager), перед сортировкой закрепите: мод о соседстве не знает.
+![A container before and after sorting](workshop/preview.png)
 
-## Сборка и установка на Windows
+## Install
 
-Нужны [Git](https://git-scm.com/download/win) и .NET SDK 8 (`winget install Microsoft.DotNet.SDK.8`). Игру закройте.
+Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3862306677), activate the mod in the
+game's Mods menu and restart the game. To build it yourself, see below.
+
+## How it works
+
+- Right-click an empty cell of a container and pick one of the two top rows. They are worded like the game's own rows, but turquoise.
+- Items pinned in the game stay where they are. The game's own sorts work as before, and its undo covers this mod too.
+- Items are turned (can be switched off in the mod's settings) but never mirrored. Supply crates are not turned.
+- The settings offer three sorting qualities: Fast (0.3 s), Normal (1 s) and Best (3 s, for large storage).
+- If the game refuses an item's new place, that item stays where it was. On any error the old layout comes back.
+- Pin machines that depend on their neighbours (power, the Repackager) before sorting: the mod does not know about neighbours.
+
+## Build and install on Windows
+
+You need the game, [Git](https://git-scm.com/download/win) and the .NET SDK 8 (`winget install Microsoft.DotNet.SDK.8`). Close the game first.
 
 ```powershell
 git clone https://github.com/Sharvash/probably-stolen-snug-sort.git
@@ -31,34 +39,36 @@ cd probably-stolen-snug-sort
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Скрипт находит игру в библиотеках Steam, собирает мод и кладёт его в `Probably Stolen\Mods\SnugSort`.
-Если игра не нашлась, укажите папку: `-GameDir "D:\Games\Probably Stolen"`.
-Затем включите мод в меню Mods и перезапустите игру. Для обновления: `git pull` и снова `install.ps1`.
+The script finds the game in your Steam libraries, builds the mod and puts it into `Probably Stolen\Mods\SnugSort`.
+If it does not find the game, name the folder: `-GameDir "D:\Games\Probably Stolen"`.
+Then activate the mod in the Mods menu and restart the game. To update, run `git pull` and `install.ps1` again.
 
-Без установки: `dotnet build SnugSort.csproj -c Release -p:ManagedDir=<папка Managed игры>`, результат в `dist/SnugSort`.
-Файлы игры в git не кладите: их нельзя распространять.
+A local copy in `Mods` takes precedence over the Workshop one: delete `Mods\SnugSort` to go back to the subscribed version.
 
-## Публикация в Steam Workshop
+To build without installing: `dotnet build SnugSort.csproj -c Release -p:ManagedDir=<the game's Managed folder>`; the result is in `dist/SnugSort`.
+Do not commit the game's files: they must not be redistributed.
+
+## Publish to the Steam Workshop
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <логин Steam> -Note "Что изменилось"
+powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login> -Note "What changed"
 ```
 
-Скрипт собирает мод, при первом запуске скачивает steamcmd и загружает мод. Первая загрузка создаёт скрытую страницу.
-Её номер сохраняется в `workshop/item-id.txt`: закоммитьте этот файл, иначе следующая загрузка создаст вторую страницу.
-Описание и картинка лежат в `workshop/`. Скрипт загружает только английское описание, `description.txt`.
-Русское, `description.ru.txt`, вставляется вручную на странице мода: изменить название и описание, язык «русский».
+The script builds the mod, downloads steamcmd on the first run and uploads the mod. The first upload creates a hidden page.
+Its number is kept in `workshop/item-id.txt`: commit that file, or the next upload creates a second page.
+The description and the picture are in `workshop/`. The script uploads only the English description, `description.txt`.
+Paste the Russian one, `description.ru.txt`, by hand on the mod's page: edit title and description, language Russian.
 
-## Проверка без игры
+## Test without the game
 
 ```sh
 dotnet run --project tests -c Release
 ```
 
-Проверяет укладку на случайных контейнерах, а игровую часть на заглушках из `tests/GameStubs.cs`.
+This checks the packing on random containers and on a real one, and the game part against the stand-ins in `tests/GameStubs.cs`.
 
-## Благодарности
+## Credits
 
-Работа с меню и инвентарём игры сделана по образцу
-[SmartInventoryArrange](https://github.com/lilibacon/SmartInventoryArrange) (MIT, см. `THIRD-PARTY-LICENSE.txt`).
-Алгоритм укладки свой.
+The way the mod works with the game's menu and inventory follows
+[SmartInventoryArrange](https://github.com/lilibacon/SmartInventoryArrange) (MIT, see `THIRD-PARTY-LICENSE.txt`).
+The packing algorithm is its own.
