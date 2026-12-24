@@ -87,6 +87,12 @@ static class GameTests
             HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "OnEventInit").Invoke(menu, null);
             var grid = (GridPixelElement)menu.Window.childElement!;
             var click = HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "TriggerButton");
+            string Colors() => string.Join(" ", new[] { 0, 1 }.Select(y => ((RichTextElement)grid.GetElement(0, y)!).color));
+            void Hover(object? row) => HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "UpdateSelectButtonColor").Invoke(menu, new[] { row });
+            string fresh = Colors(); Hover(grid.GetElement(0, 1)); string second = Colors(); Hover(grid.GetElement(0, 3)); string vanilla = Colors();
+            Hover(grid.GetElement(0, 0)); string first = Colors(); HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "ResetButtonColor").Invoke(menu, null);
+            Check(fresh == "LightTurquoise LightTurquoise" && second == "LightTurquoise White" && vanilla == fresh && first == "White LightTurquoise" && Colors() == fresh,
+                "menu: our rows are turquoise, and light under the mouse like the game's");
             click.Invoke(menu, new object[] { grid.GetElement(0, 3)! }); bool own = menu.Vanilla == 1 && State(inv) == before;
             click.Invoke(menu, new object[] { grid.GetElement(0, 0)! });
             Check(own && menu.Vanilla == 1 && State(inv) != before, "Harmony patches apply and route the clicks");

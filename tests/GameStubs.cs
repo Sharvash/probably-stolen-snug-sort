@@ -86,13 +86,13 @@ public static class InventorySortHelper
     public static bool CanSort(GameGridInventory i) => true;
     public static bool Undo(GameGridInventory i) { if (!undoSnapshots.Remove(i, out var old)) return false; foreach (var (item, shape) in old) item.modifiedShape = shape; return true; }
 }
-public class RenderHandler { public enum ColorPalette { White } }
+public class RenderHandler { public enum ColorPalette { White, Blue, LightTurquoise } }
 public class RichTextElement : PixelElement
 {
-    int leftPadding = 1, rightPadding = 1, topPadding = 1, bottomPadding = 1; public int maxCharWidth = 10; public string text = "";
+    int leftPadding = 1, rightPadding = 1, topPadding = 1, bottomPadding = 1; public int maxCharWidth = 10; public string text = ""; public RenderHandler.ColorPalette color;
     public RichTextElement(bool a, int w, int h, bool b) { widthPixels = w; heightPixels = h; }
     public void SetPadding(int l, int r, int t, int b) { leftPadding = l; rightPadding = r; topPadding = t; bottomPadding = b; }
-    public void SetText(string s, int max, RenderHandler.ColorPalette c) => text = s;
+    public void SetText(string s, int max, RenderHandler.ColorPalette c) { text = s; color = c; }
     public void Validate() { }
 }
 public class GridPixelElement : PixelElement
@@ -116,7 +116,7 @@ public class PixelWindow : PixelElement
 }
 public class ItemContextHandler
 {
-    PixelWindow sortWindow = new() { widthPixels = 104, heightPixels = 90 }; GameGridInventory? currentInventory; RenderHandler.ColorPalette textColor; RichTextElement buttonSortSmallEnd;
+    PixelWindow sortWindow = new() { widthPixels = 104, heightPixels = 90 }; GameGridInventory? currentInventory; RenderHandler.ColorPalette textColor = RenderHandler.ColorPalette.Blue, textSelectColor = RenderHandler.ColorPalette.White; RichTextElement buttonSortSmallEnd;
     public ItemContextHandler(GameGridInventory inv)
     {
         currentInventory = inv; var g = new GridPixelElement(1, 5, false).SetSpacing(0, 1); buttonSortSmallEnd = null!;
@@ -124,6 +124,8 @@ public class ItemContextHandler
         sortWindow.Attach(g);
     }
     public PixelWindow Window => sortWindow;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] void UpdateSelectButtonColor(RichTextElement selectedButton) { }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] void ResetButtonColor() { }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] bool OnEventInit() => true;
     public int Vanilla;
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] void TriggerButton(RichTextElement button) { Vanilla++; }

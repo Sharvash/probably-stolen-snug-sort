@@ -3,7 +3,7 @@
   <ID>snug_sort</ID>
   <Name>Snug Sort</Name>
   <Author>Sharvash</Author>
-  <ModVersion>0.3.1</ModVersion>
+  <ModVersion>0.3.2</ModVersion>
   <Description>Two more ways to sort a container: as compact as possible, or grouped by item type and still compact. No cheats, nothing else is changed.</Description>
   <GameVersions>
     <Version>1.0</Version>
