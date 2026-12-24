@@ -24,4 +24,4 @@ Gear icon in the Mods menu: sorting quality (Fast, Normal, Best) and whether ite
 [/list]
 
 [h2]Credits[/h2]
-The way the mod works with the game's menu and inventory follows SmartInventoryArrange (MIT license, included in the mod folder). The packing algorithm is its own.
+The way the mod works with the game's menu and inventory follows [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]source code[/url], MIT license, included in the mod folder). The packing algorithm is its own.

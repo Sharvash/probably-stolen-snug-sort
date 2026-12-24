@@ -24,4 +24,4 @@
 [/list]
 
 [h2]Благодарности[/h2]
-Работа с меню и инвентарём игры сделана по образцу SmartInventoryArrange (лицензия MIT, приложена в папке мода). Алгоритм укладки свой.
+Работа с меню и инвентарём игры сделана по образцу [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]исходный код[/url], лицензия MIT, приложена в папке мода). Алгоритм укладки свой.
