@@ -73,3 +73,7 @@ dotnet run --project tests -c Release
 Работа с меню и инвентарём игры сделана по образцу
 [SmartInventoryArrange](https://github.com/lilibacon/SmartInventoryArrange) ([страница в Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666); MIT, см. `THIRD-PARTY-LICENSE.txt`).
 Алгоритм укладки свой.
+
+## Лицензия
+
+[MIT](LICENSE)

@@ -72,3 +72,7 @@ This checks the packing on random containers and on a real one, and the game par
 The way the mod works with the game's menu and inventory follows
 [SmartInventoryArrange](https://github.com/lilibacon/SmartInventoryArrange) ([Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666); MIT, see `THIRD-PARTY-LICENSE.txt`).
 The packing algorithm is its own.
+
+## License
+
+[MIT](LICENSE)
