@@ -139,6 +139,146 @@ namespace SnugSort.Core
 
         public PackResult Solve(int budgetMs, int maxTries = int.MaxValue, Func<bool>? cancelled = null)
         {
+            var clock = Stopwatch.StartNew();
+            PackResult result = Search(budgetMs * 6 / 10, maxTries, cancelled);
+            if (_n > 1 && (cancelled == null || !cancelled())) Gather(result, clock, budgetMs, cancelled);
+            return result;
+        }
+
+        /// <summary>
+        /// Brings alike items together in a finished layout. Only swaps equal areas: two items with the same cells, or two
+        /// rectangles that no item sticks out of. So the layout stays as tight as it was.
+        /// </summary>
+        private void Gather(PackResult result, Stopwatch clock, int budgetMs, Func<bool>? cancelled)
+        {
+            var now = (Spot[])result.Spots.Clone();
+            var owner = new int[_h, _w];
+            var moved = new List<(int item, Spot old)>();
+            double cost = result.After.Rank, from = clock.Elapsed.TotalMilliseconds, heat = 0;
+            int limit = 4000 + 1000 * _n;
+            FillOwners(owner, now);
+            for (int tries = 0; tries < limit; tries++)
+            {
+                if ((tries & 15) == 0)
+                {
+                    double time = clock.Elapsed.TotalMilliseconds;
+                    if (time >= budgetMs || (cancelled != null && cancelled())) return;
+                    heat = 5 * Math.Pow(0.01, Math.Max((time - from) / Math.Max(1, budgetMs - from), tries / (double)limit));
+                }
+                moved.Clear();
+                if (!(Next(100) < 40 ? SwapItems(now, moved) : SwapAreas(now, owner, moved))) continue;
+                Stats s = Measure(now);
+                result.Tries++;
+                if (s.Rank <= cost || NextDouble() < Math.Exp((cost - s.Rank) / heat))
+                {
+                    cost = s.Rank;
+                    FillOwners(owner, now);
+                    if (s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])now.Clone(); result.Improved = true; }
+                }
+                else foreach (var (item, old) in moved) now[item] = old;
+            }
+        }
+
+        private void FillOwners(int[,] owner, Spot[] spots)
+        {
+            for (int y = 0; y < _h; y++) for (int x = 0; x < _w; x++) owner[y, x] = (_p.Blocked[y] >> x & 1) != 0 ? -2 : -1;
+            for (int i = 0; i < _n; i++)
+            {
+                Pose pose = _p.Items[i].Poses[spots[i].Pose];
+                for (int y = 0; y < pose.Height; y++)
+                    for (ulong m = pose.Rows[y]; m != 0; m &= m - 1) owner[spots[i].Y + y, spots[i].X + Bits.Lowest(m)] = i;
+            }
+        }
+
+        private int PoseLike(int item, Pose wanted)
+        {
+            Pose[] poses = _p.Items[item].Poses;
+            for (int k = 0; k < poses.Length; k++) if (poses[k].SameCells(wanted)) return k;
+            return -1;
+        }
+
+        private bool SwapItems(Spot[] now, List<(int item, Spot old)> moved)
+        {
+            int a = Next(_n), first = Next(_n);
+            Pose cells = _p.Items[a].Poses[now[a].Pose];
+            for (int k = 0; k < _n; k++)
+            {
+                int b = (first + k) % _n;
+                if (_id[a] == _id[b] || _area[a] != _area[b]) continue;
+                int poseA = PoseLike(a, _p.Items[b].Poses[now[b].Pose]), poseB = PoseLike(b, cells);
+                if (poseA < 0 || poseB < 0) continue;
+                Spot oldA = now[a], oldB = now[b];
+                moved.Add((a, oldA)); moved.Add((b, oldB));
+                now[a] = new Spot(poseA, oldB.X, oldB.Y);
+                now[b] = new Spot(poseB, oldA.X, oldA.Y);
+                return true;
+            }
+            return false;
+        }
+
+        private bool SwapAreas(Spot[] now, int[,] owner, List<(int item, Spot old)> moved)
+        {
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                int a = Next(_n);
+                Pose pose = _p.Items[a].Poses[now[a].Pose];
+                int w = pose.Width + (Next(2) == 0 ? 0 : Next(5)), h = pose.Height + (Next(2) == 0 ? 0 : Next(4));
+                if (w > _w || h > _h) continue;
+                int x1 = now[a].X, y1 = now[a].Y, x2 = Next(_w - w + 1), y2 = Next(_h - h + 1);
+                if (Math.Abs(x1 - x2) < w && Math.Abs(y1 - y2) < h) continue;
+                if (!Whole(owner, x1, y1, w, h) || !Whole(owner, x2, y2, w, h)) continue;
+                if (Take(now, owner, x1, y1, w, h, moved) && Take(now, owner, x2, y2, w, h, moved))
+                {
+                    foreach (var (item, old) in moved)
+                    {
+                        bool inFirst = old.X >= x1 && old.X < x1 + w && old.Y >= y1 && old.Y < y1 + h;
+                        now[item] = inFirst ? new Spot(old.Pose, old.X + x2 - x1, old.Y + y2 - y1) : new Spot(old.Pose, old.X + x1 - x2, old.Y + y1 - y2);
+                    }
+                    return true;
+                }
+                moved.Clear();
+            }
+            return false;
+        }
+
+        /// <summary>True when the rectangle is inside the container and no item crosses its border.</summary>
+        private bool Whole(int[,] owner, int x, int y, int w, int h)
+        {
+            if (x + w > _w || y + h > _h) return false;
+            for (int i = x; i < x + w; i++)
+            {
+                if (y > 0 && owner[y, i] >= 0 && owner[y, i] == owner[y - 1, i]) return false;
+                if (y + h < _h && owner[y + h - 1, i] >= 0 && owner[y + h - 1, i] == owner[y + h, i]) return false;
+            }
+            for (int j = y; j < y + h; j++)
+            {
+                if (x > 0 && owner[j, x] >= 0 && owner[j, x] == owner[j, x - 1]) return false;
+                if (x + w < _w && owner[j, x + w - 1] >= 0 && owner[j, x + w - 1] == owner[j, x + w]) return false;
+            }
+            return true;
+        }
+
+        private bool Take(Spot[] now, int[,] owner, int x, int y, int w, int h, List<(int item, Spot old)> moved)
+        {
+            for (int j = y; j < y + h; j++)
+                for (int i = x; i < x + w; i++)
+                {
+                    int item = owner[j, i];
+                    if (item == -2) return false;
+                    if (item < 0) continue;
+                    bool known = false;
+                    foreach (var m in moved) if (m.item == item) { known = true; break; }
+                    if (known) continue;
+                    Spot spot = now[item];
+                    Pose pose = _p.Items[item].Poses[spot.Pose];
+                    if (spot.X < x || spot.Y < y || spot.X + pose.Width > x + w || spot.Y + pose.Height > y + h) return false;
+                    moved.Add((item, spot));
+                }
+            return true;
+        }
+
+        private PackResult Search(int budgetMs, int maxTries, Func<bool>? cancelled)
+        {
             var start = _p.Items.Select(i => i.Start).ToArray();
             Stats before = Measure(start);
             var result = new PackResult { Spots = start, Before = before, After = before };
@@ -330,10 +470,22 @@ namespace SnugSort.Core
             for (int d = 0; d < _ids; d++) s.IdBlocks += Blocks(_idOcc[d]);
             // First of all no holes: rows are full and the free cells are the last ones. Types and names come after that.
             s.Cost = s.Stray * 4.0 + s.StrayRows * 1.0 + s.Rows * 0.5 * _w - s.LargestFree * 0.1;
-            s.Cost += _mode == PackMode.Compact ? s.IdBlocks * 0.6 : s.TypeBlocks * 6.0 + s.IdBlocks * 0.7;
+            s.Cost += _mode == PackMode.Compact
+                ? s.IdBlocks * 0.6 - Contacts(_idOcc) * 0.05
+                : s.TypeBlocks * 6.0 + s.IdBlocks * 1.5 - Contacts(_typeOcc) * 0.1 - Contacts(_idOcc) * 0.1;
             s.Cost += missing * 1000.0;
             s.Rank = s.Cost + s.Stray * 1000.0;
             return s;
+        }
+
+        /// <summary>Neighbouring cells on the same board: more of them means rounder groups.</summary>
+        private int Contacts(ulong[][] boards)
+        {
+            int sum = 0;
+            foreach (ulong[] b in boards)
+                for (int y = 0; y < _h; y++)
+                    if (b[y] != 0) sum += Bits.Count(b[y] & (b[y] >> 1)) + (y + 1 < _h ? Bits.Count(b[y] & b[y + 1]) : 0);
+            return sum;
         }
 
         private void CountStray(ref Stats s)

@@ -71,6 +71,7 @@ foreach (int ms in new[] { 150, 300, 1000 })
         bool ok = Valid(box, r.Spots) && r.After.Stray == 0;
         if (!ok) bad++;
         Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}real container, {mode}, {ms} ms: {r.Before} -> {r.After}, {r.Tries} tries");
+        if (ms == 1000) Console.WriteLine(Draw(box, r.Spots, i => (char)(i.Id[0] is 'r' or 'b' or 'o' or 'p' or 'g' && i.Type == "HOUSEHOLD_GOOD" ? i.Id[0] : '-')) + "\n");
         if (ms == 1000) Console.WriteLine(Draw(box, r.Spots, i => i.Type == "MACHINE" ? 'M' : i.Type == "MATERIAL" ? 'A' : i.Type == "MEDICAL" ? '+' : i.Type[0]));
     }
 
