@@ -1,0 +1,99 @@
+using SnugSort;
+using SnugSort.Core;
+
+/// <summary>Runs the mod's game part against the stand-ins in GameStubs.cs.</summary>
+static class GameTests
+{
+    static int _bad;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what); if (!ok) _bad++; }
+
+    static GridShape Shape(string s, int x, int y, int pad = 0)
+    {
+        var g = s.Split('/'); var r = new GridShape { minX = x, minY = y, w = g[0].Length, h = g.Length, pad = pad };
+        for (int yy = 0; yy < g.Length; yy++) for (int xx = 0; xx < g[0].Length; xx++) if (g[yy][xx] == '#') r.cells.Add((xx, yy));
+        return r;
+    }
+
+    // A 10x8 container that starts at (3, 5), with one unusable cell and items strewn about.
+    static GameGridInventory Box()
+    {
+        var inv = new GameGridInventory { inventoryShape = new GridShape { box = true, minX = 3, minY = 5, w = 10, h = 8 } };
+        inv.inventoryShape.cells.Add((9, 0));
+        void Add(string id, string type, string s, int x, int y, int pad = 0) =>
+            inv.childItems.Add(new GameItem { identifier = id, itemTypes = { type }, modifiedShape = Shape(s, x + 3 - pad, y + 5 - pad, pad), parentInventory = inv });
+        Add("rifle", "WEAPON", "####/##..", 0, 0); Add("soup", "FOOD", "#/#", 5, 0); Add("pills", "MEDICAL", "##", 7, 1); Add("knife", "WEAPON", "###", 1, 3);
+        Add("soup", "FOOD", "#/#", 9, 3); Add("pistol", "WEAPON", "##/#.", 5, 4, 1); Add("bandage", "MEDICAL", "##/##", 0, 6); Add("bread", "FOOD", "###", 6, 7);
+        return inv;
+    }
+
+    static string State(GameGridInventory inv) => string.Join(";", inv.childItems.Select(i => $"{i.identifier}{i.modifiedShape.minX},{i.modifiedShape.minY},{i.modifiedShape.orientation}"));
+    static int Rows(GameGridInventory inv) => inv.childItems.SelectMany(i => i.modifiedShape.World()).Max(c => c.y) - inv.inventoryShape.minY + 1;
+    static bool Sound(GameGridInventory inv) => inv.childItems.All(i => inv.CheckInventorySlotStillValid(i, i.modifiedShape, i.state));
+
+    public static int Run()
+    {
+        new ModEntry().Init(new ModManifest());
+        ModEntry.BudgetMs!.Value = 200;
+        foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+        {
+            var inv = Box(); string before = State(inv); int rows = Rows(inv);
+            Sorter.Run(inv, mode);
+            Check(Sound(inv) && Rows(inv) == 3, $"{mode}: {rows} rows became {Rows(inv)}, no overlaps");
+            Check(inv.childItems.Count == 8 && !Sorter.Busy, $"{mode}: no item lost, ready for the next sort");
+            Check(InventorySortHelper.Undo(inv) && State(inv) == before, $"{mode}: the game's undo brings the old layout back");
+        }
+        {
+            var inv = Box(); inv.childItems[3].Pinned = true; inv.childItems[6].Locked = true;
+            string At(int i) => $"{inv.childItems[i].modifiedShape.minX},{inv.childItems[i].modifiedShape.minY}"; string a = At(3), b = At(6);
+            Sorter.Run(inv, PackMode.Compact);
+            Check(a == At(3) && b == At(6) && Sound(inv), "pinned and locked items stay");
+        }
+        {
+            var inv = Box(); var picky = inv.childItems[4]; var home = picky.modifiedShape;
+            inv.Rule = (i, s) => i != picky || (s.minX == home.minX && s.minY == home.minY);
+            string before = State(inv); Sorter.Run(inv, PackMode.Compact);
+            Check(State(inv) != before && picky.modifiedShape.minX == home.minX && Sound(inv), "an item the game refuses to move stays, the rest is sorted");
+        }
+        {
+            var inv = Box(); inv.Rule = (_, _) => false; string before = State(inv); Sorter.Run(inv, PackMode.Compact);
+            Check(State(inv) == before && !Sorter.Busy, "when the game refuses everything, nothing moves");
+        }
+        {
+            var inv = Box(); ModHelper.WhileSolving = () => inv.childItems.RemoveAt(0); Sorter.Run(inv, PackMode.Compact);
+            Check(inv.childItems.Count == 7 && inv.childItems.Zip(Box().childItems.Skip(1)).All(p => p.First.modifiedShape.minX == p.Second.modifiedShape.minX), "an item taken out meanwhile: nothing moves");
+        }
+        {
+            var inv = Box(); ModEntry.Rotate!.Value = false; Sorter.Run(inv, PackMode.Compact); ModEntry.Rotate.Value = true;
+            Check(inv.childItems.All(i => i.modifiedShape.orientation == 0) && Sound(inv), "rotation can be turned off");
+        }
+        {
+            var inv = Box(); var menu = new ItemContextHandler(inv);
+            OpenPatch.Postfix(menu, true); OpenPatch.Postfix(menu, true);
+            var grid = (GridPixelElement)menu.Window.childElement!;
+            string rows = string.Join(" ", Enumerable.Range(0, grid.gridHeight).Select(y => ((RichTextElement)grid.GetElement(0, y)!).text));
+            Check(rows == "menu_compact menu_by_type vanilla0 vanilla1 vanilla2 vanilla3 vanilla4", "menu: two new rows once, the game's rows kept");
+            Check(ClickPatch.Prefix(menu, (RichTextElement)grid.GetElement(0, 2)!), "menu: the game handles its own rows");
+            string before = State(inv);
+            Check(!ClickPatch.Prefix(menu, (RichTextElement)grid.GetElement(0, 1)!) && State(inv) != before && !menu.Window.Visible, "menu: our row sorts and closes the menu");
+        }
+        {
+            // The real Harmony, applied the way the game's loader does it.
+            var harmony = new HarmonyLib.Harmony("test"); harmony.PatchAll(typeof(ModEntry).Assembly);
+            var inv = Box(); var menu = new ItemContextHandler(inv); string before = State(inv);
+            HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "OnEventInit").Invoke(menu, null);
+            var grid = (GridPixelElement)menu.Window.childElement!;
+            var click = HarmonyLib.AccessTools.Method(typeof(ItemContextHandler), "TriggerButton");
+            click.Invoke(menu, new object[] { grid.GetElement(0, 3)! }); bool own = menu.Vanilla == 1 && State(inv) == before;
+            click.Invoke(menu, new object[] { grid.GetElement(0, 0)! });
+            Check(own && menu.Vanilla == 1 && State(inv) != before, "Harmony patches apply and route the clicks");
+            harmony.UnpatchAll("test");
+        }
+        {   // last: after such a failure the mod leaves the menu alone until the next start
+            var menu = new ItemContextHandler(Box()); var old = menu.Window.childElement; GridPixelElement.FailNext = true;
+            OpenPatch.Postfix(menu, true);
+            Check(menu.Window.childElement == old && Enumerable.Range(0, 5).All(y => ((GridPixelElement)old!).GetElement(0, y) != null), "menu: when a row does not fit, the game's menu is restored");
+        }
+        Console.WriteLine(string.Join("\n", ModLog.Lines.Distinct().Select(l => "  log: " + l.Split('\n')[0])));
+        return _bad;
+    }
+}

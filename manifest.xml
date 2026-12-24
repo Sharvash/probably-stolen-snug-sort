@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>snug_sort</ID>
+  <Name>Snug Sort</Name>
+  <Author>Sharvash</Author>
+  <ModVersion>0.1.0</ModVersion>
+  <Description>Two more ways to sort a container: as compact as possible, or grouped by item type and still compact. No cheats, nothing else is changed.</Description>
+  <GameVersions>
+    <Version>1.0</Version>
+  </GameVersions>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>SnugSort.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Manifest>

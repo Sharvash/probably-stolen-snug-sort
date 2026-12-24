@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Needs the game's DLLs: copy "Probably Stolen_Data\Managed" here as "Managed", or pass -p:ManagedDir=... -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <ManagedDir Condition="'$(ManagedDir)' == ''">$(MSBuildThisFileDirectory)Managed</ManagedDir>
+    <ModDir>$(MSBuildThisFileDirectory)dist/SnugSort</ModDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Reference Include="$(ManagedDir)/*.dll" Exclude="$(ManagedDir)/mscorlib.dll;$(ManagedDir)/netstandard.dll;$(ManagedDir)/System*.dll;$(ManagedDir)/Mono.*.dll;$(ManagedDir)/Microsoft.*.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="NeedGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll')" Text="Assembly-CSharp.dll not found in $(ManagedDir)" />
+  </Target>
+  <Target Name="Pack" AfterTargets="Build">
+    <ItemGroup><Csv Include="Localization/*.csv" /></ItemGroup>
+    <Copy SourceFiles="$(TargetPath);manifest.xml" DestinationFolder="$(ModDir)" />
+    <Copy SourceFiles="@(Csv)" DestinationFolder="$(ModDir)/Localization" />
+  </Target>
+</Project>

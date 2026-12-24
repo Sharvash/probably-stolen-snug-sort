@@ -1,0 +1,95 @@
+using SnugSort.Core;
+
+// Checks every layout cell by cell, independently of the packer's bit boards, and measures the packing.
+int budget = args.Length > 0 ? int.Parse(args[0]) : 700, cases = args.Length > 1 ? int.Parse(args[1]) : 12;
+var shapes = new[] { "#", "##", "##/##", "###", "###/###", "##/##/##", "####/####", "###/###/###", "##/#.", "###/#..", "####", "#####/##...", "####/####/####" };
+int bad = GameTests.Run();
+
+Pose[] Poses(string s, bool flip)
+{
+    var g = s.Split('/').Select(r => r.ToCharArray()).ToArray();
+    var list = new List<Pose>();
+    for (int f = 0; f < (flip ? 2 : 1); f++)
+        for (int o = 0; o < 4; o++)
+        {
+            int w = g[0].Length, h = g.Length;
+            var cells = new List<(int x, int y)>();
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (g[y][x] == '#')
+            { int a = f == 1 ? w - 1 - x : x, b = y, ww = w, hh = h; for (int k = 0; k < o; k++) { (a, b) = (hh - 1 - b, a); (ww, hh) = (hh, ww); } cells.Add((a, b)); }
+            var rows = new ulong[cells.Max(c => c.y) + 1];
+            foreach (var c in cells) rows[c.y] |= 1UL << c.x;
+            var p = new Pose(o, rows);
+            if (!list.Any(q => q.SameCells(p))) list.Add(p);
+        }
+    return list.ToArray();
+}
+
+bool Valid(PackProblem p, Spot[] spots)
+{
+    var used = new bool[p.Width, p.Height];
+    for (int y = 0; y < p.Height; y++) for (int x = 0; x < p.Width; x++) used[x, y] = (p.Blocked[y] >> x & 1) != 0;
+    for (int i = 0; i < spots.Length; i++)
+    {
+        var pose = p.Items[i].Poses[spots[i].Pose];
+        for (int y = 0; y < pose.Height; y++) for (int x = 0; x < 64; x++) if ((pose.Rows[y] >> x & 1) != 0)
+        {
+            int xx = x + spots[i].X, yy = y + spots[i].Y;
+            if (xx < 0 || yy < 0 || xx >= p.Width || yy >= p.Height || used[xx, yy]) return false;
+            used[xx, yy] = true;
+        }
+    }
+    return true;
+}
+
+// Shelf packing as the vanilla sort is described: rows of items on a common line, big ones first, no rotation.
+bool Shelf(PackProblem p, Spot[] spots)
+{
+    int x = 0, y = 0, tall = 0;
+    foreach (int i in Enumerable.Range(0, p.Items.Length).OrderByDescending(i => p.Items[i].Poses[0].Area).ThenBy(i => p.Items[i].Id))
+    {
+        var q = p.Items[i].Poses[0];
+        if (x + q.Width > p.Width) { x = 0; y += tall; tall = 0; }
+        if (y + q.Height > p.Height) return false;
+        spots[i] = new Spot(0, x, y); x += q.Width; tall = Math.Max(tall, q.Height);
+    }
+    return true;
+}
+
+string Draw(PackProblem p, Spot[] spots, Func<PackItem, char> letter)
+{
+    var g = Enumerable.Range(0, p.Height).Select(y => Enumerable.Range(0, p.Width).Select(x => (p.Blocked[y] >> x & 1) != 0 ? '#' : '.').ToArray()).ToArray();
+    for (int i = 0; i < spots.Length; i++) { var q = p.Items[i].Poses[spots[i].Pose]; for (int y = 0; y < q.Height; y++) for (int x = 0; x < q.Width; x++) if ((q.Rows[y] >> x & 1) != 0) g[y + spots[i].Y][x + spots[i].X] = letter(p.Items[i]); }
+    return string.Join("\n", g.Select(r => new string(r)));
+}
+
+foreach (var (w, h, fill, walls) in new[] { (8, 6, .75, 0), (12, 8, .7, 0), (12, 8, .85, 0), (24, 10, .7, 0), (24, 10, .85, 4), (30, 30, .75, 0) })
+{
+    double sr = 0, sf = 0, lb = 0, cr = 0, cf = 0, ct = 0, tr = 0, tf = 0, tt = 0, shelfTypes = 0, types = 0; int n = 0, items = 0, tries = 0; long ms = 0;
+    for (int seed = 0; n < cases && seed < 2000; seed++)
+    {
+        var rnd = new Random(seed * 7919 + w * h);
+        var kinds = Enumerable.Range(0, 5 + w).Select(k => (id: "id" + k, type: "ABCDEF"[rnd.Next(6)].ToString(), poses: Poses(shapes[rnd.Next(shapes.Length)], false))).ToArray();
+        var p = new PackProblem { Width = w, Height = h, Blocked = new ulong[h] };
+        var list = new List<PackItem>(); int area = 0;
+        while (true) { var k = kinds[rnd.Next(kinds.Length)]; if (area + k.poses[0].Area > w * h * fill) break; area += k.poses[0].Area; list.Add(new PackItem { Id = k.id, Type = k.type, Poses = k.poses }); }
+        p.Items = list.ToArray();
+        var spots = new Spot[list.Count];
+        if (!Shelf(p, spots)) continue;                      // the shelf layout is the starting point, so it has to exist
+        for (int i = 0; i < spots.Length; i++) p.Items[i].Start = spots[i];
+        for (int k = 0; k < walls; k++) { int x = rnd.Next(w), y = rnd.Next(h); var probe = Draw(p, spots, _ => '*').Split('\n'); if (probe[y][x] == '.') p.Blocked[y] |= 1UL << x; }
+        n++; items += list.Count;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var c = new Packer(p, PackMode.Compact).Solve(budget); ms = Math.Max(ms, clock.ElapsedMilliseconds);
+        var t = new Packer(p, PackMode.ByType).Solve(budget);
+        if (!Valid(p, c.Spots) || !Valid(p, t.Spots) || c.After.Cost > c.Before.Cost || t.After.Cost > t.Before.Cost) { bad++; Console.WriteLine($"INVALID {w}x{h} seed {seed}"); }
+        tries += c.Tries; lb += Math.Ceiling(area / (double)w);
+        sr += c.Before.Rows; sf += c.Before.LargestFree; shelfTypes += c.Before.TypeBlocks; types += list.Select(i => i.Type).Distinct().Count();
+        cr += c.After.Rows; cf += c.After.LargestFree; ct += c.After.TypeBlocks; tr += t.After.Rows; tf += t.After.LargestFree; tt += t.After.TypeBlocks;
+        if (n == 1 && (w == 12 || w == 24) && fill < .8)
+            Console.WriteLine($"shelf:\n{Draw(p, spots, i => i.Type[0])}\ncompact:\n{Draw(p, c.Spots, i => i.Type[0])}\nby type:\n{Draw(p, t.Spots, i => i.Type[0])}\n");
+    }
+    if (n == 0) { Console.WriteLine($"{w}x{h} fill {fill}: no case where shelves fit"); continue; }
+    Console.WriteLine($"{w}x{h} fill {fill:P0} walls {walls}, {n} cases, ~{items / n} items, {tries / n} tries, max {ms} ms | rows: bound {lb / n:F1} shelf {sr / n:F1} compact {cr / n:F1} type {tr / n:F1} | largest free: {sf / n:F0} / {cf / n:F0} / {tf / n:F0} | type blocks (min {types / n:F1}): {shelfTypes / n:F1} / {ct / n:F1} / {tt / n:F1}");
+}
+Console.WriteLine(bad == 0 ? "OK: every layout is valid and no worse than the start" : $"FAILED: {bad}");
+return bad;

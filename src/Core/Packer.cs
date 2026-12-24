@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+
+namespace SnugSort.Core
+{
+    public enum PackMode { Compact, ByType }
+
+    /// <summary>One way to lay an item down: a bit mask per row, bit 0 is the leftmost cell.</summary>
+    public sealed class Pose
+    {
+        public readonly int Orientation;
+        public readonly int Width, Height, Area;
+        public readonly ulong[] Rows;
+
+        public Pose(int orientation, ulong[] rows)
+        {
+            Orientation = orientation;
+            Rows = rows;
+            Height = rows.Length;
+            ulong all = 0;
+            foreach (ulong row in rows) { all |= row; Area += Bits.Count(row); }
+            while (all != 0) { Width++; all >>= 1; }
+        }
+
+        public bool SameCells(Pose other) => Rows.SequenceEqual(other.Rows);
+    }
+
+    public sealed class PackItem
+    {
+        public string Id = "";
+        public string Type = "";
+        public Pose[] Poses = Array.Empty<Pose>();
+        public Spot Start;
+    }
+
+    public struct Spot
+    {
+        public int Pose, X, Y;
+        public Spot(int pose, int x, int y) { Pose = pose; X = x; Y = y; }
+    }
+
+    public sealed class PackProblem
+    {
+        public int Width, Height;
+        /// <summary>Cells that cannot be used: walls and items that must stay where they are.</summary>
+        public ulong[] Blocked = Array.Empty<ulong>();
+        public PackItem[] Items = Array.Empty<PackItem>();
+    }
+
+    public sealed class PackResult
+    {
+        public Spot[] Spots = Array.Empty<Spot>();
+        /// <summary>False when nothing better than the current layout was found; Spots is then that layout.</summary>
+        public bool Improved;
+        public Stats Before, After;
+        public int Tries;
+    }
+
+    public struct Stats
+    {
+        public bool Complete;
+        public int Rows, LargestFree, TypeBlocks, IdBlocks;
+        public double Cost;
+        public override string ToString() => $"rows={Rows} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
+    }
+
+    internal static class Bits
+    {
+        public static int Count(ulong v)
+        {
+            v -= (v >> 1) & 0x5555555555555555UL;
+            v = (v & 0x3333333333333333UL) + ((v >> 2) & 0x3333333333333333UL);
+            v = (v + (v >> 4)) & 0x0F0F0F0F0F0F0F0FUL;
+            return (int)((v * 0x0101010101010101UL) >> 56);
+        }
+        public static int Lowest(ulong v) => Count((v & (~v + 1)) - 1);
+        public static ulong Low(int n) => n >= 64 ? ulong.MaxValue : (1UL << n) - 1;
+    }
+
+    /// <summary>
+    /// Places items one by one in some order, each at its best free spot, and searches for the order that leaves the
+    /// least waste (simulated annealing). Works on plain data only, so it can run off the main thread.
+    /// </summary>
+    public sealed class Packer
+    {
+        public const int MaxWidth = 63;
+
+        private readonly PackProblem _p;
+        private readonly PackMode _mode;
+        private readonly int _w, _h, _n, _types, _ids;
+        private readonly int[] _type, _id, _area;
+        private readonly ulong _full;
+        private readonly ulong[] _occ;
+        private readonly ulong[][] _typeOcc, _idOcc;
+        private readonly ulong[] _left, _fill;
+        private readonly int[] _heights, _stack;
+        private uint _seed = 2463534242;
+
+        private sealed class Plan
+        {
+            public int[] Order = Array.Empty<int>();
+            public int[] Pose = Array.Empty<int>();   // -1: any
+            public double Touch, Kin;
+            public Plan Clone() => new Plan { Order = (int[])Order.Clone(), Pose = (int[])Pose.Clone(), Touch = Touch, Kin = Kin };
+        }
+
+        public Packer(PackProblem problem, PackMode mode)
+        {
+            if (problem.Width < 1 || problem.Width > MaxWidth || problem.Height < 1) throw new ArgumentException("Unsupported container size.");
+            _p = problem; _mode = mode;
+            _w = problem.Width; _h = problem.Height; _n = problem.Items.Length;
+            _full = Bits.Low(_w);
+            _type = Number(problem.Items.Select(i => i.Type), out _types);
+            _id = Number(problem.Items.Select(i => i.Id), out _ids);
+            _area = problem.Items.Select(i => i.Poses[0].Area).ToArray();
+            _occ = new ulong[_h];
+            _typeOcc = Boards(_types); _idOcc = Boards(_ids);
+            _left = new ulong[_h]; _fill = new ulong[_h];
+            _heights = new int[_w + 1]; _stack = new int[_w + 2];
+        }
+
+        private ulong[][] Boards(int n) { var b = new ulong[n][]; for (int i = 0; i < n; i++) b[i] = new ulong[_h]; return b; }
+
+        private static int[] Number(IEnumerable<string> keys, out int count)
+        {
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            var result = keys.Select(k => { if (!seen.TryGetValue(k, out int v)) seen[k] = v = seen.Count; return v; }).ToArray();
+            count = seen.Count;
+            return result;
+        }
+
+        private int Next(int n) { _seed ^= _seed << 13; _seed ^= _seed >> 17; _seed ^= _seed << 5; return (int)(_seed % (uint)n); }
+        private double NextDouble() => Next(1 << 24) / (double)(1 << 24);
+
+        public PackResult Solve(int budgetMs, int maxTries = int.MaxValue, Func<bool>? cancelled = null)
+        {
+            var start = _p.Items.Select(i => i.Start).ToArray();
+            Stats before = Measure(start);
+            var result = new PackResult { Spots = start, Before = before, After = before };
+            if (_n == 0) return result;
+
+            var clock = Stopwatch.StartNew();
+            var spots = new Spot[_n];
+            Plan? best = null, current = null;
+            double currentCost = double.MaxValue;
+            foreach (Plan plan in Seeds())
+            {
+                Stats s = Decode(plan, spots);
+                result.Tries++;
+                if (s.Cost < currentCost) { current = plan; currentCost = s.Cost; }
+                if (s.Complete && s.Cost < result.After.Cost - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = plan; }
+                if (clock.ElapsedMilliseconds >= budgetMs) return result;
+            }
+
+            // Three passes, each cooling down from the best plan known so far.
+            const int passes = 3;
+            int lastGain = 0;
+            for (int pass = 0; pass < passes; pass++)
+            {
+                if (best != null) { current = best.Clone(); currentCost = result.After.Cost; }
+                double hot = _mode == PackMode.Compact ? 12 : 16;
+                double from = budgetMs * (double)pass / passes, to = budgetMs * (double)(pass + 1) / passes;
+                double heat = hot;
+                while (true)
+                {
+                    if ((result.Tries & 15) == 0)
+                    {
+                        double now = clock.Elapsed.TotalMilliseconds;
+                        if (now >= to || result.Tries >= maxTries) break;
+                        if (cancelled != null && cancelled()) return result;
+                        heat = hot * Math.Pow(0.02, Math.Max(0, now - from) / (to - from));
+                    }
+                    if (result.Improved && result.Tries - lastGain > 4000 + 60 * _n) break;
+                    Plan next = Mutate(current!);
+                    Stats s = Decode(next, spots);
+                    result.Tries++;
+                    if (s.Complete && s.Cost < result.After.Cost - 1e-9)
+                    { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = next; lastGain = result.Tries; }
+                    if (s.Cost <= currentCost || NextDouble() < Math.Exp((currentCost - s.Cost) / heat)) { current = next; currentCost = s.Cost; }
+                }
+                lastGain = result.Tries;
+            }
+            return result;
+        }
+
+        private IEnumerable<Plan> Seeds()
+        {
+            int[] any = Enumerable.Repeat(-1, _n).ToArray();
+            int[] all = Enumerable.Range(0, _n).ToArray();
+            int Long(int i) => Math.Max(_p.Items[i].Poses[0].Width, _p.Items[i].Poses[0].Height);
+            var typeArea = new int[_types];
+            for (int i = 0; i < _n; i++) typeArea[_type[i]] += _area[i];
+            var orders = new List<int[]>
+            {
+                all.OrderByDescending(i => typeArea[_type[i]]).ThenBy(i => _type[i]).ThenByDescending(i => _area[i]).ThenBy(i => _id[i]).ToArray(),
+                all.OrderByDescending(i => typeArea[_type[i]]).ThenBy(i => _type[i]).ThenByDescending(Long).ThenBy(i => _id[i]).ToArray(),
+                all.OrderByDescending(i => _area[i]).ThenBy(i => _id[i]).ToArray(),
+                all.OrderByDescending(Long).ThenByDescending(i => _area[i]).ThenBy(i => _id[i]).ToArray(),
+                all.OrderBy(i => _p.Items[i].Start.Y).ThenBy(i => _p.Items[i].Start.X).ToArray(),
+            };
+            foreach (int[] order in orders)
+                foreach (double touch in new[] { 0.3, 0.05, 1.0 })
+                    yield return new Plan { Order = order, Pose = any, Touch = touch, Kin = _mode == PackMode.ByType ? 0.8 : 0.1 };
+        }
+
+        private Plan Mutate(Plan from)
+        {
+            Plan p = from.Clone();
+            int[] o = p.Order;
+            int kind = Next(100);
+            if (kind < 35) { int a = Next(_n), b = Next(_n); (o[a], o[b]) = (o[b], o[a]); }
+            else if (kind < 70) Move(o, Next(_n), Next(_n));
+            else if (kind < 80)
+            {   // bring an item next to another one of its type
+                int a = Next(_n), t = _type[o[a]], b = Next(_n);
+                for (int k = 0; k < _n; k++) { int c = (b + k) % _n; if (c != a && _type[o[c]] == t) { Move(o, a, c); break; } }
+            }
+            else if (kind < 88) { int i = Next(_n); p.Pose[i] = Next(_p.Items[i].Poses.Length + 1) - 1; }
+            else if (kind < 94)
+            {   // a whole type goes to another place in the order
+                int t = _type[Next(_n)];
+                int[] group = o.Where(i => _type[i] == t).ToArray(), rest = o.Where(i => _type[i] != t).ToArray();
+                int at = Next(rest.Length + 1);
+                p.Order = rest.Take(at).Concat(group).Concat(rest.Skip(at)).ToArray();
+            }
+            else if (kind < 97) p.Touch = NextDouble() * 1.5;
+            else p.Kin = NextDouble() * (_mode == PackMode.ByType ? 2.5 : 0.5);
+            return p;
+        }
+
+        private static void Move(int[] o, int from, int to)
+        {
+            int v = o[from];
+            if (from < to) Array.Copy(o, from + 1, o, from, to - from); else Array.Copy(o, to, o, to + 1, from - to);
+            o[to] = v;
+        }
+
+        private void Clear()
+        {
+            Array.Copy(_p.Blocked, _occ, _h);
+            foreach (ulong[] b in _typeOcc) Array.Clear(b, 0, _h);
+            foreach (ulong[] b in _idOcc) Array.Clear(b, 0, _h);
+        }
+
+        private void Put(int item, Pose pose, int x, int y)
+        {
+            ulong[] t = _typeOcc[_type[item]], d = _idOcc[_id[item]];
+            for (int r = 0; r < pose.Height; r++) { ulong m = pose.Rows[r] << x; _occ[y + r] |= m; t[y + r] |= m; d[y + r] |= m; }
+        }
+
+        private Stats Decode(Plan plan, Spot[] spots)
+        {
+            Clear();
+            int missing = 0;
+            foreach (int i in plan.Order)
+            {
+                Pose[] poses = _p.Items[i].Poses;
+                ulong[] kinType = _typeOcc[_type[i]], kinId = _idOcc[_id[i]];
+                double bestCost = double.MaxValue;
+                Spot spot = default;
+                int only = plan.Pose[i];
+                for (int k = 0; k < poses.Length; k++)
+                {
+                    if (only >= 0 && only != k) continue;
+                    Pose pose = poses[k];
+                    int edge = 2 * (pose.Width + pose.Height);
+                    double bonus = edge * (plan.Touch + 1.5 * plan.Kin);
+                    ulong columns = Bits.Low(_w - pose.Width + 1);
+                    if (pose.Width > _w) continue;
+                    for (int y = 0; y + pose.Height <= _h; y++)
+                    {
+                        double basic = (y + pose.Height) * 2.0 + y * 0.5;
+                        if (basic - bonus >= bestCost) break;
+                        ulong free = columns;
+                        for (int r = 0; r < pose.Height && free != 0; r++)
+                        {
+                            ulong cells = pose.Rows[r], o = _occ[y + r];
+                            while (cells != 0) { free &= ~(o >> Bits.Lowest(cells)); cells &= cells - 1; }
+                        }
+                        // Only the ends of each free stretch: a spot in the middle touches nothing on its sides.
+                        ulong ends = free & (~(free << 1) | ~(free >> 1));
+                        while (ends != 0)
+                        {
+                            int x = Bits.Lowest(ends);
+                            ends &= ends - 1;
+                            int touch = 0, sameType = 0, sameId = 0;
+                            for (int r = -1; r <= pose.Height; r++)
+                            {
+                                ulong mid = r >= 0 && r < pose.Height ? pose.Rows[r] << x : 0;
+                                ulong up = r + 1 < pose.Height ? pose.Rows[r + 1] << x : 0;
+                                ulong down = r > 0 ? pose.Rows[r - 1] << x : 0;
+                                ulong rim = ((mid << 1) | (mid >> 1) | up | down) & ~mid;
+                                int yy = y + r;
+                                if (yy < 0) { touch += Bits.Count(rim); continue; }
+                                if (yy >= _h) continue;
+                                if (x == 0 && (mid & 1) != 0) touch++;
+                                touch += Bits.Count(rim & (_occ[yy] | ~_full));
+                                sameType += Bits.Count(rim & kinType[yy]);
+                                sameId += Bits.Count(rim & kinId[yy]);
+                            }
+                            double cost = basic + x * 0.001 - touch * plan.Touch - (sameType + 0.5 * sameId) * plan.Kin;
+                            if (cost < bestCost) { bestCost = cost; spot = new Spot(k, x, y); }
+                        }
+                    }
+                }
+                if (bestCost == double.MaxValue) { missing += _area[i]; spots[i] = new Spot(-1, 0, 0); continue; }
+                spots[i] = spot;
+                Put(i, poses[spot.Pose], spot.X, spot.Y);
+            }
+            return Rate(spots, missing);
+        }
+
+        /// <summary>Rates a finished layout, for example the one the player has now.</summary>
+        public Stats Measure(Spot[] spots)
+        {
+            Clear();
+            for (int i = 0; i < _n; i++) Put(i, _p.Items[i].Poses[spots[i].Pose], spots[i].X, spots[i].Y);
+            return Rate(spots, 0);
+        }
+
+        private Stats Rate(Spot[] spots, int missing)
+        {
+            var s = new Stats { Complete = missing == 0 };
+            for (int i = 0; i < _n; i++) if (spots[i].Pose >= 0) s.Rows = Math.Max(s.Rows, spots[i].Y + _p.Items[i].Poses[spots[i].Pose].Height);
+            s.LargestFree = LargestFree();
+            for (int t = 0; t < _types; t++) s.TypeBlocks += Blocks(_typeOcc[t]);
+            for (int d = 0; d < _ids; d++) s.IdBlocks += Blocks(_idOcc[d]);
+            // Units: about one cell of free space. In ByType one more row is worth it only if it joins several scattered blocks.
+            s.Cost = _mode == PackMode.Compact
+                ? s.Rows * 2.0 * _w - s.LargestFree * 1.0 + s.IdBlocks * 0.2
+                : s.Rows * 1.5 * _w - s.LargestFree * 0.5 + s.TypeBlocks * 6.0 + s.IdBlocks * 1.0;
+            s.Cost += missing * 1000.0;
+            return s;
+        }
+
+        private int Blocks(ulong[] board)
+        {
+            Array.Copy(board, _left, _h);
+            int blocks = 0;
+            for (int y0 = 0; y0 < _h; y0++)
+                while (_left[y0] != 0)
+                {
+                    blocks++;
+                    Array.Clear(_fill, 0, _h);
+                    _fill[y0] = _left[y0] & (~_left[y0] + 1);
+                    int top = y0, bottom = y0;
+                    bool grew = true;
+                    while (grew)
+                    {
+                        grew = false;
+                        for (int y = top; y <= bottom; y++)
+                        {
+                            ulong f = _fill[y], n = f | (f << 1) | (f >> 1);
+                            if (y > 0) n |= _fill[y - 1];
+                            if (y + 1 < _h) n |= _fill[y + 1];
+                            n &= _left[y];
+                            if (n == f) continue;
+                            _fill[y] = n; grew = true;
+                            if (y == bottom && bottom + 1 < _h) bottom++;
+                            if (y == top && top > 0) top--;
+                        }
+                        if (bottom == y0 && bottom + 1 < _h) { bottom++; grew = true; }
+                    }
+                    for (int y = top; y <= bottom; y++) _left[y] &= ~_fill[y];
+                }
+            return blocks;
+        }
+
+        private int LargestFree()
+        {
+            Array.Clear(_heights, 0, _w + 1);
+            int best = 0;
+            for (int y = 0; y < _h; y++)
+            {
+                ulong o = _occ[y];
+                for (int x = 0; x < _w; x++) _heights[x] = (o >> x & 1) == 0 ? _heights[x] + 1 : 0;
+                int depth = 0;
+                for (int x = 0; x <= _w; x++)
+                {
+                    int height = x < _w ? _heights[x] : 0;
+                    while (depth > 0 && _heights[_stack[depth - 1]] >= height)
+                    {
+                        int tall = _heights[_stack[--depth]], from = depth > 0 ? _stack[depth - 1] + 1 : 0;
+                        best = Math.Max(best, tall * (x - from));
+                    }
+                    _stack[depth++] = x;
+                }
+            }
+            return best;
+        }
+    }
+}
