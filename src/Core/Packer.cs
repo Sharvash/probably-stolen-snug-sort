@@ -215,10 +215,11 @@ namespace SnugSort.Core
         /// Places for the free cells, the most useful first: the last cells row by row, or a block in the bottom right corner.
         /// The same number of cells takes more items as a block than as a line one cell high. Large items often leave no way to
         /// get all free cells into the block, so there are smaller blocks too, with a few free cells left over elsewhere.
+        /// Pinned items may take the corner. Then the block may also lie between them, anywhere in the container.
         /// </summary>
         private List<Attempt> Targets()
         {
-            const int most = 9;
+            const int most = 9, mostGaps = 8;
             int free = -_area.Sum();
             for (int y = 0; y < _h; y++) free += Bits.Count(~_p.Blocked[y] & _full);
             var found = new List<Attempt>();
@@ -245,7 +246,52 @@ namespace SnugSort.Core
             }
             List<Attempt> best = found.OrderByDescending(t => t.Promise).ThenBy(t => t.Spare).Take(most).ToList();
             if (!best.Contains(found[0])) best.Add(found[0]);
-            return best;
+            if (_p.Blocked.All(row => (row & _full) == 0)) return best;
+            // In addition to the places in the corner, not instead of them: many gaps promise much and cannot be reached.
+            int corner = found.Count;
+            foreach (var (cells, spare) in Gaps(free)) Add(cells, spare);
+            best.AddRange(found.Skip(corner).OrderByDescending(t => t.Promise).ThenBy(t => t.Spare).Take(mostGaps));
+            return best.OrderByDescending(t => t.Promise).ThenBy(t => t.Spare).ToList();
+        }
+
+        /// <summary>The roomiest rectangles between the pinned items, each size at the few spots that are enclosed best.</summary>
+        private IEnumerable<(ulong[] cells, int spare)> Gaps(int free)
+        {
+            const int sizes = 6, spots = 3;
+            var found = new List<(int w, int h, int room, List<(int x, int y)> at)>();
+            for (int h = 2; h <= Math.Min(_h, 6); h++)
+                for (int w = 2; w <= _w && w * h <= free; w++)
+                {
+                    var at = new List<(int x, int y)>();
+                    for (int y = 0; y + h <= _h; y++)
+                    {
+                        ulong open = _full;
+                        for (int r = 0; r < h; r++) open &= ~_p.Blocked[y + r];
+                        for (int x = 0; x + w <= _w; x++) if ((open >> x & Bits.Low(w)) == Bits.Low(w)) at.Add((x, y));
+                    }
+                    if (at.Count == 0) break;   // a wider one has no place either
+                    found.Add((w, h, RoomIn(Block(at[0].x, at[0].y, w, h)), at));
+                }
+            foreach (var (w, h, _, at) in found.OrderByDescending(f => f.room).Take(sizes))
+                foreach (var (x, y) in at.OrderByDescending(p => Enclosed(p.x, p.y, w, h)).ThenByDescending(p => p.y).ThenByDescending(p => p.x).Take(spots))
+                    yield return (Block(x, y, w, h), free - w * h);
+        }
+
+        private ulong[] Block(int x, int y, int w, int h)
+        {
+            var cells = new ulong[_h];
+            for (int r = 0; r < h; r++) cells[y + r] = Bits.Low(w) << x;
+            return cells;
+        }
+
+        /// <summary>How much of the rectangle's border touches the container's edge or a pinned item.</summary>
+        private int Enclosed(int x, int y, int w, int h)
+        {
+            bool Shut(int cx, int cy) => cx < 0 || cy < 0 || cx >= _w || cy >= _h || (_p.Blocked[cy] >> cx & 1) != 0;
+            int sum = 0;
+            for (int i = x; i < x + w; i++) sum += (Shut(i, y - 1) ? 1 : 0) + (Shut(i, y + h) ? 1 : 0);
+            for (int j = y; j < y + h; j++) sum += (Shut(x - 1, j) ? 1 : 0) + (Shut(x + w, j) ? 1 : 0);
+            return sum;
         }
 
         private void Aim(ulong[] target) => Array.Copy(target, _target, _h);

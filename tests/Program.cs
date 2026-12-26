@@ -118,6 +118,18 @@ foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     }
 }
 
+// Pinned items fill the bottom right corner: the free cells have to become a 5x3 block between them.
+var pinnedBox = RealBox.LoadPinned();
+foreach (int ms in new[] { 150, 300, 1000, 3000 })
+    foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+    {
+        var r = new Packer(pinnedBox, mode).Solve(ms);
+        bool ok = Valid(pinnedBox, r.Spots) && r.Improved && r.After.Stray == 0 && r.After.LargestFree == 15 && r.After.Room > r.Before.Room;
+        if (!ok) bad++;
+        Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}pinned container, {mode}, {ms} ms: {r.Before} -> {r.After}, {r.Tries} tries");
+        if (ms == 3000) Console.WriteLine(Draw(pinnedBox, r.Spots, i => i.Id[0]));
+    }
+
 // The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
 var box = RealBox.Load();
 foreach (int ms in new[] { 150, 300, 1000, 3000 })

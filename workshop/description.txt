@@ -8,7 +8,7 @@ Identical items are kept together where possible. The new rows are turquoise, so
 [h2]No cheats[/h2]
 The mod only moves and turns items, and asks for no permissions.
 [list]
-[*]Pinned items stay where they are.
+[*]Pinned items stay where they are. If they are in the way at the bottom right, the free cells may be gathered between them instead.
 [*]The game's Undo sort works for these rows too.
 [*]If the game refuses a new place for an item, that item stays put. On any error the old layout comes back.
 [/list]
