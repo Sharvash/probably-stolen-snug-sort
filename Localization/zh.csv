@@ -1,0 +1,6 @@
+menu_compact,从上到下、从左到右整理，尽量紧凑
+menu_by_type,从上到下、从左到右整理，按物品类型紧凑排列
+cfg_rotate,旋转物品
+cfg_rotate_tip,关闭后，物品保持当前的朝向，但排列会不够紧凑。
+cfg_quality,整理质量
+cfg_quality_tip,搜索时间：Fast 最多 0.3 秒，Normal 最多 1 秒，Best 最多 3 秒。时间越长，同类物品归拢得越好，大容器尤其明显。整理期间游戏不会暂停。

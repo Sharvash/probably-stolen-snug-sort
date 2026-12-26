@@ -57,7 +57,8 @@ powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login> -Not
 The script builds the mod, downloads steamcmd on the first run and uploads the mod. The first upload creates a hidden page.
 Its number is kept in `workshop/item-id.txt`: commit that file, or the next upload creates a second page.
 The description and the picture are in `workshop/`. The script uploads only the English description, `description.txt`.
-Paste the Russian one, `description.ru.txt`, by hand on the mod's page: edit title and description, language Russian.
+Paste the others by hand on the mod's page (edit title and description, then pick the language) after every change:
+`description.ru.txt` for Russian and `description.zh.txt` for Simplified Chinese.
 
 ## Test without the game
 
