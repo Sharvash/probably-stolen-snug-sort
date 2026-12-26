@@ -25,6 +25,7 @@
 
 [h2]反馈[/h2]
 欢迎在评论区提出建议和反馈。中文翻译如有不妥之处，也请告诉我。
+本模组的源代码在 [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHub[/url] 上公开。
 
 [h2]致谢[/h2]
 与游戏菜单和物品栏交互的方式参考了 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url]（[url=https://github.com/lilibacon/SmartInventoryArrange]源代码[/url]，MIT 许可证，已附在模组文件夹中）。排列算法为自行编写。
