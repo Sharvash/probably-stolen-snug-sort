@@ -62,11 +62,13 @@ namespace SnugSort.Core
     {
         public bool Complete;
         public int Rows, LargestFree, TypeBlocks, IdBlocks;
-        /// <summary>Free cells that are not at the very end (the last cells, read row by row), and how many rows too high they are.</summary>
+        /// <summary>Free cells outside the place kept for them (see Packer.Targets), and how many rows above the bottom they are.</summary>
         public int Stray, StrayRows;
+        /// <summary>How much of the free space items of common sizes could use. Only set for the first and the final layout.</summary>
+        public int Room;
         /// <summary>Cost guides the search, which may pass through layouts with holes. Rank picks the result: fewest holes first.</summary>
         public double Cost, Rank;
-        public override string ToString() => $"rows={Rows} holes={Stray} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
+        public override string ToString() => $"rows={Rows} holes={Stray} room={Room} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
     }
 
     internal static class Bits
@@ -95,7 +97,10 @@ namespace SnugSort.Core
         private readonly int _w, _h, _n, _types, _ids;
         private readonly int[] _type, _id, _area;
         private readonly ulong _full;
-        private readonly ulong[] _occ;
+        private readonly ulong[] _occ;      // cells an item should not be put on: the taken ones and the place kept free
+        private readonly ulong[] _solid;    // cells that are really taken
+        private readonly ulong[] _target;   // where the free cells should end up
+        private readonly (int w, int h)[] _sizes;
         private readonly ulong[][] _typeOcc, _idOcc;
         private readonly ulong[] _left, _fill;
         private readonly int[] _heights, _stack;
@@ -118,7 +123,9 @@ namespace SnugSort.Core
             _type = Number(problem.Items.Select(i => i.Type), out _types);
             _id = Number(problem.Items.Select(i => i.Id), out _ids);
             _area = problem.Items.Select(i => i.Poses[0].Area).ToArray();
-            _occ = new ulong[_h];
+            _occ = new ulong[_h]; _solid = new ulong[_h]; _target = new ulong[_h];
+            _sizes = new[] { (2, 2), (3, 2), (3, 3), (4, 2), (4, 3) }
+                .Concat(problem.Items.Select(i => (Math.Max(i.Poses[0].Width, i.Poses[0].Height), Math.Min(i.Poses[0].Width, i.Poses[0].Height)))).Distinct().ToArray();
             _typeOcc = Boards(_types); _idOcc = Boards(_ids);
             _left = new ulong[_h]; _fill = new ulong[_h];
             _heights = new int[_w + 1]; _stack = new int[_w + 2];
@@ -137,12 +144,112 @@ namespace SnugSort.Core
         private int Next(int n) { _seed ^= _seed << 13; _seed ^= _seed >> 17; _seed ^= _seed << 5; return (int)(_seed % (uint)n); }
         private double NextDouble() => Next(1 << 24) / (double)(1 << 24);
 
+        /// <summary>The search for one target, which can be continued later.</summary>
+        private sealed class Attempt
+        {
+            public ulong[] Target = Array.Empty<ulong>();
+            public PackResult Result = new PackResult();
+            public Plan? Best, Current;
+            public double CurrentCost = double.MaxValue;
+        }
+
         public PackResult Solve(int budgetMs, int maxTries = int.MaxValue, Func<bool>? cancelled = null)
         {
             var clock = Stopwatch.StartNew();
-            PackResult result = Search(budgetMs * 6 / 10, maxTries, cancelled);
+            Spot[] start = _p.Items.Select(i => i.Start).ToArray();
+            Attempt? best = null;
+            int tries = 0;
+            double bestScore = double.MinValue;
+            List<ulong[]> targets = Targets();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                // The best place for the free cells comes first. The next one is only tried when items cannot be packed around it.
+                Aim(targets[i]);
+                Stats before = Measure(start);
+                var attempt = new Attempt { Target = targets[i], Result = new PackResult { Spots = start, Before = before, After = before } };
+                Search(attempt, clock, budgetMs * 0.4 * (i + 1) / targets.Count, 1, maxTries, true, cancelled);
+                tries += attempt.Result.Tries;
+                double score = Room(attempt.Result.Spots) - 3.0 * attempt.Result.After.Stray;
+                if (attempt.Result.After.Stray == 0) score += 1e6;
+                if (score > bestScore) { best = attempt; bestScore = score; }
+                if (attempt.Result.After.Stray == 0 || (cancelled != null && cancelled())) break;
+            }
+            PackResult result = best!.Result;
+            tries -= result.Tries;
+            Aim(best.Target);
+            Search(best, clock, budgetMs * 0.7, 4, maxTries, false, cancelled);
             if (_n > 1 && (cancelled == null || !cancelled())) Gather(result, clock, budgetMs, cancelled);
+            result.Tries += tries;
+            result.Before.Room = Room(start);
+            result.After.Room = Room(result.Spots);
+            // With holes left, the old layout may have had more use for its free cells. By type the grouping matters more.
+            if (_mode == PackMode.Compact && result.Improved && result.After.Stray > 0 && result.After.Room < result.Before.Room)
+            { result.Improved = false; result.Spots = start; result.After = result.Before; }
             return result;
+        }
+
+        /// <summary>
+        /// Places for the free cells, the most useful first: the last cells row by row, or a block in the bottom right corner.
+        /// The same number of cells takes more items as a block than as a line one cell high.
+        /// </summary>
+        private List<ulong[]> Targets()
+        {
+            const int most = 4;
+            int free = -_area.Sum();
+            for (int y = 0; y < _h; y++) free += Bits.Count(~_p.Blocked[y] & _full);
+            var line = new ulong[_h];
+            for (int y = _h - 1, left = free; y >= 0 && left > 0; y--)
+                for (int x = _w - 1; x >= 0 && left > 0; x--)
+                    if ((_p.Blocked[y] >> x & 1) == 0) { line[y] |= 1UL << x; left--; }
+            // Full rows look tidier, so a block has to be clearly better.
+            var found = new List<(ulong[] cells, double score)> { (line, RoomIn(line) * 1.1) };
+            for (int tall = 2; tall <= Math.Min(_h, 6); tall++)
+            {
+                var block = new ulong[_h];
+                int left = free;
+                for (int x = _w - 1; x >= 0 && left > 0; x--)
+                    for (int y = _h - 1; y >= _h - tall && left > 0; y--)
+                        if ((_p.Blocked[y] >> x & 1) == 0) { block[y] |= 1UL << x; left--; }
+                if (left == 0 && !found.Any(t => t.cells.SequenceEqual(block))) found.Add((block, RoomIn(block)));
+            }
+            List<ulong[]> best = found.OrderByDescending(t => t.score).Take(most).Select(t => t.cells).ToList();
+            if (!best.Contains(line)) best.Add(line);
+            return best;
+        }
+
+        private void Aim(ulong[] target) => Array.Copy(target, _target, _h);
+
+        private int Room(Spot[] spots)
+        {
+            Measure(spots);
+            return RoomIn(_solid.Select(row => ~row & _full).ToArray());
+        }
+
+        /// <summary>For every common size: how many cells such items would fill, put one after another into the free cells.</summary>
+        private int RoomIn(ulong[] free)
+        {
+            int sum = 0;
+            foreach (var (w, h) in _sizes) sum += w * h * Math.Max(Fit(free, w, h), w == h ? 0 : Fit(free, h, w));
+            return sum;
+        }
+
+        /// <summary>How many w x h items fit; when no more do, they are turned.</summary>
+        private int Fit(ulong[] free, int w, int h)
+        {
+            var left = (ulong[])free.Clone();
+            int count = 0;
+            for (int turn = 0; turn < (w == h ? 1 : 2); turn++, (w, h) = (h, w))
+                for (int y = 0; y + h <= _h; y++)
+                    for (int x = 0; x + w <= _w; x++)
+                    {
+                        ulong cells = Bits.Low(w) << x;
+                        bool fits = true;
+                        for (int r = 0; r < h && fits; r++) fits = (left[y + r] & cells) == cells;
+                        if (!fits) continue;
+                        count++;
+                        for (int r = 0; r < h; r++) left[y + r] &= ~cells;
+                    }
+            return count;
         }
 
         /// <summary>
@@ -277,52 +384,51 @@ namespace SnugSort.Core
             return true;
         }
 
-        private PackResult Search(int budgetMs, int maxTries, Func<bool>? cancelled)
+        private void Search(Attempt a, Stopwatch clock, double until, int passes, int maxTries, bool stopWhenTidy, Func<bool>? cancelled)
         {
-            var start = _p.Items.Select(i => i.Start).ToArray();
-            Stats before = Measure(start);
-            var result = new PackResult { Spots = start, Before = before, After = before };
-            if (_n == 0) return result;
-
-            var clock = Stopwatch.StartNew();
+            PackResult result = a.Result;
+            if (_n == 0 || (stopWhenTidy && result.After.Stray == 0)) return;
             var spots = new Spot[_n];
-            Plan? best = null, current = null;
-            double currentCost = double.MaxValue;
-            foreach (Plan plan in Seeds())
+
+            Stats Try(Plan plan)
             {
                 Stats s = Decode(plan, spots);
                 result.Tries++;
-                if (s.Cost < currentCost) { current = plan; currentCost = s.Cost; }
-                if (s.Complete && s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = plan; }
-                if (clock.ElapsedMilliseconds >= budgetMs) return result;
+                if (s.Complete && s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; a.Best = plan; }
+                return s;
             }
 
+            if (a.Current == null)
+                foreach (Plan plan in Seeds())
+                {
+                    Stats s = Try(plan);
+                    if (s.Cost < a.CurrentCost) { a.Current = plan; a.CurrentCost = s.Cost; }
+                    if ((stopWhenTidy && result.After.Stray == 0) || clock.Elapsed.TotalMilliseconds >= until) return;
+                }
+
             // Several passes, each cooling down from the best plan known so far. Small containers run out of tries, big ones of time.
-            const int passes = 4;
             int perPass = Math.Min(maxTries / passes, 1500 + 500 * _n);
-            double hot = _mode == PackMode.Compact ? 10 : 14;
+            double hot = _mode == PackMode.Compact ? 10 : 14, begin = clock.Elapsed.TotalMilliseconds;
             for (int pass = 0; pass < passes; pass++)
             {
-                if (best != null) { current = best.Clone(); currentCost = result.After.Cost; }
-                double from = clock.Elapsed.TotalMilliseconds, to = budgetMs * (double)(pass + 1) / passes, heat = hot;
+                if (a.Best != null) { a.Current = a.Best.Clone(); a.CurrentCost = result.After.Cost; }
+                double from = clock.Elapsed.TotalMilliseconds, to = begin + (until - begin) * (pass + 1) / passes, heat = hot, rank = result.After.Rank;
                 for (int tries = 0; tries < perPass; tries++)
                 {
                     if ((tries & 15) == 0)
                     {
                         double now = clock.Elapsed.TotalMilliseconds;
                         if (now >= to) break;
-                        if (cancelled != null && cancelled()) return result;
+                        if (cancelled != null && cancelled()) return;
                         heat = hot * Math.Pow(0.02, Math.Max((now - from) / (to - from), tries / (double)perPass));
                     }
-                    Plan next = Mutate(current!);
-                    Stats s = Decode(next, spots);
-                    result.Tries++;
-                    if (s.Complete && s.Rank < result.After.Rank - 1e-9)
-                    { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; best = next; }
-                    if (s.Cost <= currentCost || NextDouble() < Math.Exp((currentCost - s.Cost) / heat)) { current = next; currentCost = s.Cost; }
+                    Plan next = Mutate(a.Current!);
+                    Stats s = Try(next);
+                    if (stopWhenTidy && result.After.Stray == 0) return;
+                    if (s.Cost <= a.CurrentCost || NextDouble() < Math.Exp((a.CurrentCost - s.Cost) / heat)) { a.Current = next; a.CurrentCost = s.Cost; }
                 }
+                if (pass > 0 && rank - result.After.Rank < 0.5) return;   // a whole pass for nothing: more time would not help
             }
-            return result;
         }
 
         private IEnumerable<Plan> Seeds()
@@ -379,7 +485,7 @@ namespace SnugSort.Core
 
         private void Clear()
         {
-            Array.Copy(_p.Blocked, _occ, _h);
+            for (int y = 0; y < _h; y++) { _solid[y] = _p.Blocked[y]; _occ[y] = _p.Blocked[y] | _target[y]; }
             foreach (ulong[] b in _typeOcc) Array.Clear(b, 0, _h);
             foreach (ulong[] b in _idOcc) Array.Clear(b, 0, _h);
         }
@@ -387,7 +493,7 @@ namespace SnugSort.Core
         private void Put(int item, Pose pose, int x, int y)
         {
             ulong[] t = _typeOcc[_type[item]], d = _idOcc[_id[item]];
-            for (int r = 0; r < pose.Height; r++) { ulong m = pose.Rows[r] << x; _occ[y + r] |= m; t[y + r] |= m; d[y + r] |= m; }
+            for (int r = 0; r < pose.Height; r++) { ulong m = pose.Rows[r] << x; _occ[y + r] |= m; _solid[y + r] |= m; t[y + r] |= m; d[y + r] |= m; }
         }
 
         private Stats Decode(Plan plan, Spot[] spots)
@@ -401,47 +507,52 @@ namespace SnugSort.Core
                 double bestCost = double.MaxValue;
                 Spot spot = default;
                 int only = plan.Pose[i];
-                for (int k = 0; k < poses.Length; k++)
+                // An item that finds no room beside the place kept free may use that place too.
+                for (int round = 0; round < 2 && bestCost == double.MaxValue; round++)
                 {
-                    if (only >= 0 && only != k) continue;
-                    Pose pose = poses[k];
-                    int edge = 2 * (pose.Width + pose.Height);
-                    double bonus = edge * (plan.Touch + 1.5 * plan.Kin);
-                    ulong columns = Bits.Low(_w - pose.Width + 1);
-                    if (pose.Width > _w) continue;
-                    for (int y = 0; y + pose.Height <= _h; y++)
+                    ulong[] taken = round == 0 ? _occ : _solid;
+                    for (int k = 0; k < poses.Length; k++)
                     {
-                        double basic = (y + pose.Height) * 2.0 + y * 0.5;
-                        if (basic - bonus >= bestCost) break;
-                        ulong free = columns;
-                        for (int r = 0; r < pose.Height && free != 0; r++)
+                        if (only >= 0 && only != k) continue;
+                        Pose pose = poses[k];
+                        int edge = 2 * (pose.Width + pose.Height);
+                        double bonus = edge * (plan.Touch + 1.5 * plan.Kin);
+                        ulong columns = Bits.Low(_w - pose.Width + 1);
+                        if (pose.Width > _w) continue;
+                        for (int y = 0; y + pose.Height <= _h; y++)
                         {
-                            ulong cells = pose.Rows[r], o = _occ[y + r];
-                            while (cells != 0) { free &= ~(o >> Bits.Lowest(cells)); cells &= cells - 1; }
-                        }
-                        // Only the ends of each free stretch: a spot in the middle touches nothing on its sides.
-                        ulong ends = free & (~(free << 1) | ~(free >> 1));
-                        while (ends != 0)
-                        {
-                            int x = Bits.Lowest(ends);
-                            ends &= ends - 1;
-                            int touch = 0, sameType = 0, sameId = 0;
-                            for (int r = -1; r <= pose.Height; r++)
+                            double basic = (y + pose.Height) * 2.0 + y * 0.5;
+                            if (basic - bonus >= bestCost) break;
+                            ulong free = columns;
+                            for (int r = 0; r < pose.Height && free != 0; r++)
                             {
-                                ulong mid = r >= 0 && r < pose.Height ? pose.Rows[r] << x : 0;
-                                ulong up = r + 1 < pose.Height ? pose.Rows[r + 1] << x : 0;
-                                ulong down = r > 0 ? pose.Rows[r - 1] << x : 0;
-                                ulong rim = ((mid << 1) | (mid >> 1) | up | down) & ~mid;
-                                int yy = y + r;
-                                if (yy < 0) { touch += Bits.Count(rim); continue; }
-                                if (yy >= _h) continue;
-                                if (x == 0 && (mid & 1) != 0) touch++;
-                                touch += Bits.Count(rim & (_occ[yy] | ~_full));
-                                sameType += Bits.Count(rim & kinType[yy]);
-                                sameId += Bits.Count(rim & kinId[yy]);
+                                ulong cells = pose.Rows[r], o = taken[y + r];
+                                while (cells != 0) { free &= ~(o >> Bits.Lowest(cells)); cells &= cells - 1; }
                             }
-                            double cost = basic + x * 0.001 - touch * plan.Touch - (sameType + 0.5 * sameId) * plan.Kin;
-                            if (cost < bestCost) { bestCost = cost; spot = new Spot(k, x, y); }
+                            // Only the ends of each free stretch: a spot in the middle touches nothing on its sides.
+                            ulong ends = free & (~(free << 1) | ~(free >> 1));
+                            while (ends != 0)
+                            {
+                                int x = Bits.Lowest(ends);
+                                ends &= ends - 1;
+                                int touch = 0, sameType = 0, sameId = 0;
+                                for (int r = -1; r <= pose.Height; r++)
+                                {
+                                    ulong mid = r >= 0 && r < pose.Height ? pose.Rows[r] << x : 0;
+                                    ulong up = r + 1 < pose.Height ? pose.Rows[r + 1] << x : 0;
+                                    ulong down = r > 0 ? pose.Rows[r - 1] << x : 0;
+                                    ulong rim = ((mid << 1) | (mid >> 1) | up | down) & ~mid;
+                                    int yy = y + r;
+                                    if (yy < 0) { touch += Bits.Count(rim); continue; }
+                                    if (yy >= _h) continue;
+                                    if (x == 0 && (mid & 1) != 0) touch++;
+                                    touch += Bits.Count(rim & (taken[yy] | ~_full));
+                                    sameType += Bits.Count(rim & kinType[yy]);
+                                    sameId += Bits.Count(rim & kinId[yy]);
+                                }
+                                double cost = basic + x * 0.001 - touch * plan.Touch - (sameType + 0.5 * sameId) * plan.Kin;
+                                if (cost < bestCost) { bestCost = cost; spot = new Spot(k, x, y); }
+                            }
                         }
                     }
                 }
@@ -468,7 +579,7 @@ namespace SnugSort.Core
             CountStray(ref s);
             for (int t = 0; t < _types; t++) s.TypeBlocks += Blocks(_typeOcc[t]);
             for (int d = 0; d < _ids; d++) s.IdBlocks += Blocks(_idOcc[d]);
-            // First of all no holes: rows are full and the free cells are the last ones. Types and names come after that.
+            // First of all no holes: the free cells are all in the place kept for them. Types and names come after that.
             s.Cost = s.Stray * 4.0 + s.StrayRows * 1.0 + s.Rows * 0.5 * _w - s.LargestFree * 0.1;
             s.Cost += _mode == PackMode.Compact
                 ? s.IdBlocks * 0.6 - Contacts(_idOcc) * 0.05
@@ -490,18 +601,11 @@ namespace SnugSort.Core
 
         private void CountStray(ref Stats s)
         {
-            int free = 0, end = -1;
-            for (int y = 0; y < _h; y++) free += Bits.Count(~_occ[y] & _full);
-            for (int y = _h - 1; y >= 0; y--)
+            for (int y = 0; y < _h; y++)
             {
-                ulong usable = ~_p.Blocked[y] & _full, tail = usable;
-                int room = Bits.Count(usable);
-                for (int skip = room - free; skip > 0 && tail != 0; skip--) tail &= tail - 1;   // the row where the tail begins
-                free = Math.Max(0, free - room);
-                if (free == 0 && end < 0) end = y;
-                int stray = Bits.Count(~_occ[y] & usable & ~tail);
+                int stray = Bits.Count(~(_solid[y] | _target[y]) & _full);
                 s.Stray += stray;
-                if (end >= 0) s.StrayRows += stray * (end - y);
+                s.StrayRows += stray * (_h - 1 - y);
             }
         }
 
@@ -544,7 +648,7 @@ namespace SnugSort.Core
             int best = 0;
             for (int y = 0; y < _h; y++)
             {
-                ulong o = _occ[y];
+                ulong o = _solid[y];
                 for (int x = 0; x < _w; x++) _heights[x] = (o >> x & 1) == 0 ? _heights[x] + 1 : 0;
                 int depth = 0;
                 for (int x = 0; x <= _w; x++)

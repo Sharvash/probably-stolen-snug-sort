@@ -62,13 +62,27 @@ string Draw(PackProblem p, Spot[] spots, Func<PackItem, char> letter)
     return string.Join("\n", g.Select(r => new string(r)));
 }
 
+// A satchel with two 3x2 items lying side by side: a third one has to fit after sorting, unless items may not be turned.
+foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+    foreach (bool turn in new[] { true, false })
+    {
+        PackItem Part(int x) => new PackItem { Id = "part", Type = "TOOL", Start = new Spot(0, x, 0), Poses = turn ? Poses("###/###", false) : Poses("###/###", false).Take(1).ToArray() };
+        var bag = new PackProblem { Width = 6, Height = 3, Blocked = new ulong[3], Items = new[] { Part(0), Part(3) } };
+        var r = new Packer(bag, mode).Solve(300);
+        var rows = Draw(bag, r.Spots, _ => 'x').Split('\n');
+        bool third = Enumerable.Range(0, 5).Any(x => rows.All(row => row.Substring(x, 2) == ".."));
+        bool ok = Valid(bag, r.Spots) && third == turn;
+        if (!ok) bad++;
+        Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}satchel, {mode}, turning {(turn ? "on: a third item fits" : "off: the layout is kept valid")}");
+    }
+
 // The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
 var box = RealBox.Load();
 foreach (int ms in new[] { 150, 300, 1000, 3000 })
     foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     {
         var r = new Packer(box, mode).Solve(ms);
-        bool ok = Valid(box, r.Spots) && r.After.Stray == 0;
+        bool ok = Valid(box, r.Spots) && r.After.Stray == 0 && r.After.Room > r.Before.Room;
         if (!ok) bad++;
         Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}real container, {mode}, {ms} ms: {r.Before} -> {r.After}, {r.Tries} tries");
         if (ms == 1000) Console.WriteLine(Draw(box, r.Spots, i => (char)(i.Id[0] is 'r' or 'b' or 'o' or 'p' or 'g' && i.Type == "HOUSEHOLD_GOOD" ? i.Id[0] : '-')) + "\n");

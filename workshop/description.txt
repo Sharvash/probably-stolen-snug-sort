@@ -1,6 +1,6 @@
 Adds two rows to the game's own sort menu (right-click an empty cell of a container):
 [list]
-[*][b]Top · Compact[/b]: fills the rows completely and leaves the free cells at the bottom right.
+[*][b]Top · Compact[/b]: packs without gaps and gathers the free cells at the bottom right, as a block where possible, so that more items fit in.
 [*][b]Top · Compact by Type[/b]: weapons with weapons, food with food, and still compact.
 [/list]
 Identical items are kept together where possible. The new rows are turquoise, so you can tell them from the game's own.

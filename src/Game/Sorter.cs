@@ -54,30 +54,32 @@ namespace SnugSort
                 if (snapshot == null || snapshot.Movables.Count == 0) return;
                 int budget = ModEntry.BudgetMs;
                 PackResult? result = null;
+                long spent = 0;
                 Exception? error = null;
                 // The background part sees only plain numbers, never a game object.
                 PackProblem problem = snapshot.Problem;
                 started = ModHelper.RunInBackground(ModEntry.Id, token =>
                 {
-                    try { result = new Packer(problem, mode).Solve(budget, cancelled: () => token.IsCancellationRequested); }
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    try { result = new Packer(problem, mode).Solve(budget, cancelled: () => token.IsCancellationRequested); spent = clock.ElapsedMilliseconds; }
                     catch (Exception ex) { error = ex; }
-                }, onFinished: () => Finish(snapshot, mode, keep, result, error));
+                }, onFinished: () => Finish(snapshot, mode, keep, result, error, $"{spent} of {budget} ms"));
             }
             catch (Exception ex) { ModEntry.Log?.Error("Sorting did not start, nothing was moved: " + ex); }
             finally { if (!started) Busy = false; }
         }
 
-        private static void Finish(Snapshot snapshot, PackMode mode, HashSet<GameItem> keep, PackResult? result, Exception? error)
+        private static void Finish(Snapshot snapshot, PackMode mode, HashSet<GameItem> keep, PackResult? result, Exception? error, string time)
         {
             Busy = false;
             if (error != null || result == null) { ModEntry.Log?.Error("Sorting failed, nothing was moved: " + error); return; }
             try
             {
                 if (!StillSame(snapshot)) { ModEntry.Log?.Log("The container changed while sorting, nothing was moved."); return; }
-                if (!result.Improved) { ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before})."); return; }
+                if (!result.Improved) { ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before}), {result.Tries} tries, {time}."); return; }
                 Apply(snapshot, result.Spots);
                 RememberUndo(snapshot);
-                ModEntry.Log?.Log($"{mode}: {result.Before} -> {result.After}, {result.Tries} tries.");
+                ModEntry.Log?.Log($"{mode}: {result.Before} -> {result.After}, {result.Tries} tries, {time}.");
             }
             catch (Refused refused) when (keep.Count < MaxRetries && keep.Add(refused.Item))
             {

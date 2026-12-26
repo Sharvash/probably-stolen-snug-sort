@@ -4,7 +4,7 @@ English | [Русский](README.ru.md)
 
 A mod for [Probably Stolen](https://store.steampowered.com/app/4348910/). It adds two rows to a container's sort menu:
 
-- **Top · Compact**: rows are filled completely, the free cells stay at the end, at the bottom right.
+- **Top · Compact**: items are packed without gaps, the free cells are gathered at the bottom right, as a block where possible, so that more items fit in.
 - **Top · Compact by Type**: weapons with weapons, food with food, free cells at the bottom right as well.
 
 Both keep identical items together where possible.
