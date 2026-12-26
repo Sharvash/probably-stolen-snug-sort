@@ -76,6 +76,48 @@ foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
         Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}satchel, {mode}, turning {(turn ? "on: a third item fits" : "off: the layout is kept valid")}");
     }
 
+// Few large items in a nearly full box: they often cannot be packed around one block of all free cells. Even then the free
+// cells must not end up as a line that takes nothing, and there must not be less room than before.
+{
+    var sizes = new[] { "##/##", "###/###", "###/###/###", "####/####", "####/####/####", "#####/#####/#####", "####/####/####/####" };
+    foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+    {
+        int lines = 0, less = 0, invalid = 0;
+        const int boxes = 30;
+        for (int seed = 0; seed < boxes; seed++)
+        {
+            var rnd = new Random(seed * 31 + 24);
+            var p = new PackProblem { Width = 24, Height = 10, Blocked = new ulong[10] };
+            var list = new List<PackItem>();
+            var used = new bool[24, 10];
+            int left = 240;
+            for (int k = 0; k < 600; k++)
+            {
+                string size = sizes[k < 300 ? rnd.Next(1, sizes.Length) : rnd.Next(sizes.Length)];
+                var poses = Poses(size, false);
+                if (rnd.Next(2) == 0) Array.Reverse(poses);
+                Pose q = poses[0];
+                if (left - q.Area < 15) continue;
+                bool Free(int x, int y) => Enumerable.Range(0, q.Height).All(b => Enumerable.Range(0, q.Width).All(a => !used[x + a, y + b]));
+                var spot = (from y in Enumerable.Range(0, 11 - q.Height) from x in Enumerable.Range(0, 25 - q.Width) where Free(x, y) select ((int x, int y)?)(x, y)).FirstOrDefault();
+                if (spot == null) continue;
+                for (int b = 0; b < q.Height; b++) for (int a = 0; a < q.Width; a++) used[spot.Value.x + a, spot.Value.y + b] = true;
+                left -= q.Area;
+                list.Add(new PackItem { Id = size, Type = size.Split('/')[0], Poses = poses, Start = new Spot(0, spot.Value.x, spot.Value.y) });
+            }
+            p.Items = list.ToArray();
+            var r = new Packer(p, mode).Solve(1000);
+            if (!Valid(p, r.Spots)) { invalid++; continue; }
+            var g = Draw(p, r.Spots, _ => 'x').Split('\n');
+            if (!Enumerable.Range(0, 9).Any(y => Enumerable.Range(0, 23).Any(x => g[y].Substring(x, 2) == ".." && g[y + 1].Substring(x, 2) == ".."))) lines++;
+            if (r.After.Room < r.Before.Room) less++;
+        }
+        bool ok = lines == 0 && less == 0 && invalid == 0;
+        if (!ok) bad++;
+        Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}large items, {mode}, {boxes} boxes: only a line left {lines}, less room than before {less}, invalid {invalid}");
+    }
+}
+
 // The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
 var box = RealBox.Load();
 foreach (int ms in new[] { 150, 300, 1000, 3000 })

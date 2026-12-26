@@ -105,6 +105,7 @@ namespace SnugSort.Core
         private readonly ulong[] _left, _fill;
         private readonly int[] _heights, _stack;
         private uint _seed = 2463534242;
+        private int _roomFloor;     // layouts with less room than this are not taken as a result
 
         private sealed class Plan
         {
@@ -148,82 +149,111 @@ namespace SnugSort.Core
         private sealed class Attempt
         {
             public ulong[] Target = Array.Empty<ulong>();
+            /// <summary>Free cells that do not fit into the target. With no more stray cells than that, the target is reached.</summary>
+            public int Spare;
+            /// <summary>What the free cells are worth when the target is reached: their room times the bonus for a tidy look.</summary>
+            public double Promise, Bonus;
             public PackResult Result = new PackResult();
             public Plan? Best, Current;
             public double CurrentCost = double.MaxValue;
+            public bool Reached => Result.After.Stray <= Spare;
         }
+
+        // Free cells in one piece look tidier than a slightly roomier layout with holes.
+        private const double Tidy = 1.1;
+        // Full rows look tidier still, so a block has to be clearly better than they are.
+        private const double FullRows = Tidy * 1.1;
 
         public PackResult Solve(int budgetMs, int maxTries = int.MaxValue, Func<bool>? cancelled = null)
         {
             var clock = Stopwatch.StartNew();
+            bool Stop() => cancelled != null && cancelled();
             Spot[] start = _p.Items.Select(i => i.Start).ToArray();
+            List<Attempt> attempts = Targets();
             Attempt? best = null;
             int tries = 0;
-            double bestScore = double.MinValue;
-            List<ulong[]> targets = Targets();
-            for (int i = 0; i < targets.Count; i++)
+            double bestValue = double.MinValue, until = budgetMs * 0.6;
+            const int rounds = 6;
+            for (int round = 0; round < rounds; round++)
             {
-                // The best place for the free cells comes first. The next one is only tried when items cannot be packed around it.
-                Aim(targets[i]);
-                Stats before = Measure(start);
-                var attempt = new Attempt { Target = targets[i], Result = new PackResult { Spots = start, Before = before, After = before } };
-                Search(attempt, clock, budgetMs * 0.4 * (i + 1) / targets.Count, 1, maxTries, true, cancelled);
-                tries += attempt.Result.Tries;
-                double score = Room(attempt.Result.Spots) - 3.0 * attempt.Result.After.Stray;
-                if (attempt.Result.After.Stray == 0) score += 1e6;
-                if (score > bestScore) { best = attempt; bestScore = score; }
-                if (attempt.Result.After.Stray == 0 || (cancelled != null && cancelled())) break;
+                // The most promising place for the free cells comes first. Those that cannot beat the best layout so far are left out.
+                List<Attempt> open = attempts.Where(a => !a.Reached || round == 0).Where(a => best == null || a.Promise > bestValue + 1e-9).ToList();
+                for (int i = 0; i < open.Count; i++)
+                {
+                    Attempt a = open[i];
+                    if (best != null && (a.Promise <= bestValue + 1e-9 || clock.Elapsed.TotalMilliseconds >= until || Stop())) continue;
+                    Aim(a.Target);
+                    if (round == 0) { Stats now = Measure(start); a.Result = new PackResult { Spots = start, Before = now, After = now }; }
+                    else if (round % 2 == 0) { a.Best = null; a.Current = null; a.CurrentCost = double.MaxValue; }   // a fresh start now and then
+                    double from = clock.Elapsed.TotalMilliseconds, share = (until * (round + 1) / rounds - from) / (open.Count - i);
+                    int had = a.Result.Tries;
+                    Search(a, clock, from + Math.Max(share, until / 50), 1, maxTries, true, cancelled);
+                    tries += a.Result.Tries - had;
+                    double value = Room(a.Result.Spots) * (a.Reached ? a.Bonus : 1) - 0.01 * a.Result.After.Stray;
+                    if (value > bestValue) { best = a; bestValue = value; }
+                }
+                if (clock.Elapsed.TotalMilliseconds >= until || Stop()) break;
             }
             PackResult result = best!.Result;
             tries -= result.Tries;
             Aim(best.Target);
-            Search(best, clock, budgetMs * 0.7, 4, maxTries, false, cancelled);
-            if (_n > 1 && (cancelled == null || !cancelled())) Gather(result, clock, budgetMs, cancelled);
+            _roomFloor = best.Reached && best.Spare == 0 ? 0 : Room(result.Spots);
+            if (best.Best == null) { best.Current = null; best.CurrentCost = double.MaxValue; }
+            Search(best, clock, clock.Elapsed.TotalMilliseconds + (budgetMs - clock.Elapsed.TotalMilliseconds) / 2, 4, maxTries, false, cancelled);
+            if (_n > 1 && !Stop()) Gather(result, clock, budgetMs, cancelled);
+            _roomFloor = 0;
             result.Tries += tries;
             result.Before.Room = Room(start);
             result.After.Room = Room(result.Spots);
-            // With holes left, the old layout may have had more use for its free cells. By type the grouping matters more.
-            if (_mode == PackMode.Compact && result.Improved && result.After.Stray > 0 && result.After.Room < result.Before.Room)
+            // The old layout may have had more use for its free cells. By type the grouping matters more.
+            if (_mode == PackMode.Compact && result.Improved && result.After.Room < result.Before.Room)
             { result.Improved = false; result.Spots = start; result.After = result.Before; }
             return result;
         }
 
         /// <summary>
         /// Places for the free cells, the most useful first: the last cells row by row, or a block in the bottom right corner.
-        /// The same number of cells takes more items as a block than as a line one cell high.
+        /// The same number of cells takes more items as a block than as a line one cell high. Large items often leave no way to
+        /// get all free cells into the block, so there are smaller blocks too, with a few free cells left over elsewhere.
         /// </summary>
-        private List<ulong[]> Targets()
+        private List<Attempt> Targets()
         {
-            const int most = 4;
+            const int most = 9;
             int free = -_area.Sum();
             for (int y = 0; y < _h; y++) free += Bits.Count(~_p.Blocked[y] & _full);
+            var found = new List<Attempt>();
+            void Add(ulong[] cells, int spare, double bonus = Tidy)
+            {
+                if (!found.Any(t => t.Target.SequenceEqual(cells))) found.Add(new Attempt { Target = cells, Spare = spare, Bonus = bonus, Promise = RoomIn(cells) * bonus });
+            }
             var line = new ulong[_h];
             for (int y = _h - 1, left = free; y >= 0 && left > 0; y--)
                 for (int x = _w - 1; x >= 0 && left > 0; x--)
                     if ((_p.Blocked[y] >> x & 1) == 0) { line[y] |= 1UL << x; left--; }
-            // Full rows look tidier, so a block has to be clearly better.
-            var found = new List<(ulong[] cells, double score)> { (line, RoomIn(line) * 1.1) };
+            Add(line, 0, FullRows);
             for (int tall = 2; tall <= Math.Min(_h, 6); tall++)
             {
                 var block = new ulong[_h];
                 int left = free;
                 for (int x = _w - 1; x >= 0 && left > 0; x--)
+                {
+                    if (left < free && left < tall) Add((ulong[])block.Clone(), left);   // whole columns only
                     for (int y = _h - 1; y >= _h - tall && left > 0; y--)
                         if ((_p.Blocked[y] >> x & 1) == 0) { block[y] |= 1UL << x; left--; }
-                if (left == 0 && !found.Any(t => t.cells.SequenceEqual(block))) found.Add((block, RoomIn(block)));
+                }
+                if (left == 0) Add(block, 0);
             }
-            List<ulong[]> best = found.OrderByDescending(t => t.score).Take(most).Select(t => t.cells).ToList();
-            if (!best.Contains(line)) best.Add(line);
+            List<Attempt> best = found.OrderByDescending(t => t.Promise).ThenBy(t => t.Spare).Take(most).ToList();
+            if (!best.Contains(found[0])) best.Add(found[0]);
             return best;
         }
 
         private void Aim(ulong[] target) => Array.Copy(target, _target, _h);
 
-        private int Room(Spot[] spots)
-        {
-            Measure(spots);
-            return RoomIn(_solid.Select(row => ~row & _full).ToArray());
-        }
+        private int Room(Spot[] spots) { Measure(spots); return RoomNow(); }
+
+        /// <summary>The room in the layout that was decoded or measured last.</summary>
+        private int RoomNow() => RoomIn(_solid.Select(row => ~row & _full).ToArray());
 
         /// <summary>For every common size: how many cells such items would fill, put one after another into the free cells.</summary>
         private int RoomIn(ulong[] free)
@@ -280,7 +310,8 @@ namespace SnugSort.Core
                 {
                     cost = s.Rank;
                     FillOwners(owner, now);
-                    if (s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])now.Clone(); result.Improved = true; }
+                    if (s.Rank < result.After.Rank - 1e-9 && (_roomFloor == 0 || RoomNow() >= _roomFloor))
+                    { result.After = s; result.Spots = (Spot[])now.Clone(); result.Improved = true; }
                 }
                 else foreach (var (item, old) in moved) now[item] = old;
             }
@@ -387,14 +418,15 @@ namespace SnugSort.Core
         private void Search(Attempt a, Stopwatch clock, double until, int passes, int maxTries, bool stopWhenTidy, Func<bool>? cancelled)
         {
             PackResult result = a.Result;
-            if (_n == 0 || (stopWhenTidy && result.After.Stray == 0)) return;
+            if (_n == 0 || (stopWhenTidy && a.Reached)) return;
             var spots = new Spot[_n];
 
             Stats Try(Plan plan)
             {
                 Stats s = Decode(plan, spots);
                 result.Tries++;
-                if (s.Complete && s.Rank < result.After.Rank - 1e-9) { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; a.Best = plan; }
+                if (s.Complete && s.Rank < result.After.Rank - 1e-9 && (_roomFloor == 0 || RoomNow() >= _roomFloor))
+                { result.After = s; result.Spots = (Spot[])spots.Clone(); result.Improved = true; a.Best = plan; }
                 return s;
             }
 
@@ -403,7 +435,7 @@ namespace SnugSort.Core
                 {
                     Stats s = Try(plan);
                     if (s.Cost < a.CurrentCost) { a.Current = plan; a.CurrentCost = s.Cost; }
-                    if ((stopWhenTidy && result.After.Stray == 0) || clock.Elapsed.TotalMilliseconds >= until) return;
+                    if ((stopWhenTidy && a.Reached) || clock.Elapsed.TotalMilliseconds >= until) return;
                 }
 
             // Several passes, each cooling down from the best plan known so far. Small containers run out of tries, big ones of time.
@@ -424,7 +456,7 @@ namespace SnugSort.Core
                     }
                     Plan next = Mutate(a.Current!);
                     Stats s = Try(next);
-                    if (stopWhenTidy && result.After.Stray == 0) return;
+                    if (stopWhenTidy && a.Reached) return;
                     if (s.Cost <= a.CurrentCost || NextDouble() < Math.Exp((a.CurrentCost - s.Cost) / heat)) { a.Current = next; a.CurrentCost = s.Cost; }
                 }
                 if (pass > 0 && rank - result.After.Rank < 0.5) return;   // a whole pass for nothing: more time would not help
