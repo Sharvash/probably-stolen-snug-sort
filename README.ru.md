@@ -52,11 +52,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 ## Публикация в Steam Workshop
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <логин Steam> -Note "Что изменилось"
+powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <логин Steam>
 ```
 
 Скрипт собирает мод, при первом запуске скачивает steamcmd и загружает мод. Первая загрузка создаёт скрытую страницу.
 Её номер сохраняется в `workshop/item-id.txt`: закоммитьте этот файл, иначе следующая загрузка создаст вторую страницу.
+Перед каждой загрузкой опишите изменения в `workshop/changenote.txt` на всех языках; первая строка в нём: версия из `manifest.xml`.
 Описание и картинка лежат в `workshop/`. Скрипт загружает только английское описание, `description.txt`.
 Остальные после каждого изменения вставляются вручную на странице мода (изменить название и описание, затем выбрать язык):
 `description.ru.txt` для русского и `description.zh.txt` для упрощённого китайского.

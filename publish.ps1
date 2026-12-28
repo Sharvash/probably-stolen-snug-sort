@@ -1,13 +1,21 @@
 # Builds the mod, installs it locally and uploads the same files to the Steam Workshop.
-# Run: powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login> [-Note "What changed"]
+# Run: powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login>
+# The change note comes from workshop/changenote.txt, in all languages. Its first line is the version; -Note "What changed" replaces it.
 # The first upload creates a hidden item; make it public on its Workshop page. steamcmd itself asks for the password.
 param(
     [Parameter(Mandatory = $true)][string]$Account,
-    [string]$Note = 'First release',
+    [string]$Note,
     [string]$GameDir, [string]$SteamDir, [string]$SteamCmd
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
+
+if (-not $Note) {
+    # Read from a file, because the console may garble or cut off pasted Chinese text.
+    $Note = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'workshop/changenote.txt'), $utf8).Trim()
+    $version = [regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'manifest.xml'), $utf8), '<ModVersion>([^<]+)</ModVersion>').Groups[1].Value
+    if (($Note -split '\r?\n')[0].Trim() -ne $version) { throw "workshop/changenote.txt is not about version $version. Its first line has to be the version." }
+}
 
 & (Join-Path $PSScriptRoot 'install.ps1') -GameDir $GameDir -SteamDir $SteamDir
 
