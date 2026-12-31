@@ -15,6 +15,10 @@
 
 ![Контейнер до и после сортировки](workshop/preview.gif)
 
+В игре, с включённой настройкой «Не двигать машины»:
+
+![Шкаф в игре до и после сортировки](workshop/in-game.gif)
+
 ## Установка
 
 Подпишитесь на мод в [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3862306677), включите его в меню Mods

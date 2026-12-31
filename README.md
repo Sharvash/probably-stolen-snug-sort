@@ -15,6 +15,10 @@ It changes nothing else in the game: no money, no items, no odds. It asks for no
 
 ![A container before and after sorting](workshop/preview.gif)
 
+In the game, with "Do not move machines" switched on:
+
+![A locker in the game before and after sorting](workshop/in-game.gif)
+
 ## Install
 
 Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3862306677), activate the mod in the

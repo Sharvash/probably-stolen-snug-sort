@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c" width="640" height="500"></canvas><script>
+// Two frames of a recording from the game, 17x10 cells of 32 pixels. Only the captions and outlines are drawn.
+let D,A,B; const W=640,H=500,C=32,GX=48,GY=92,g=document.getElementById('c').getContext('2d'),TURQ='#3fd0c4';
+// x y w h of every item before the sort; the board is not a rectangle
+const ITEMS='0 0 2 1|0 1 2 3|0 4 2 3|2 0 3 3|2 3 2 2|2 5 3 2|0 7 3 3|5 0 3 2|5 2 3 3|5 6 6 1|3 7 2 3|5 7 2 3|7 8 3 2|10 8 3 2|8 0 3 3|8 4 1 1|9 3 1 3|10 3 3 3|11 0 2 3|13 0 2 2|15 0 2 2|13 2 2 2|15 2 2 2|13 4 3 3|13 7 3 2'.split('|').map(s=>s.split(' ').map(Number));
+const MACHINES=[[2,0,3,3],[5,2,3,3],[8,0,3,3]],BLOCK=[13,4,4,5];
+const used=new Set();for(const[x,y,w,h]of ITEMS)for(let b=0;b<h;b++)for(let a=0;a<w;a++){const k=(x+a)+','+(y+b);if(used.has(k))throw Error('overlap '+k);used.add(k)}
+const free=[];for(let y=0;y<10;y++)for(let x=0;x<17;x++)if(!used.has(x+','+y))free.push([x,y]);
+async function load(){const im=s=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=s});A=await im(D.before);B=await im(D.after);return free.length}
+function text(s,y,size,color,weight=800){g.font=`${weight} ${size}px "Avenir Next","Helvetica Neue",sans-serif`;g.textAlign='center';g.fillStyle=color;g.fillText(s,W/2,y)}
+function box([x,y,w,h],color,fill){if(fill){g.fillStyle=fill;g.fillRect(GX+x*C,GY+y*C,w*C,h*C)}g.strokeStyle=color;g.lineWidth=4;g.strokeRect(GX+x*C+2,GY+y*C+2,w*C-4,h*C-4)}
+const T1=2.6,T2=3.2,T3=5.6;window.DUR=8;
+function draw(t){const p=.5+.5*Math.sin(t*2*Math.PI);
+ g.fillStyle='#12171c';g.fillRect(0,0,W,H);text('SNUG SORT',62,50,'#fff');
+ g.fillStyle='#2b353e';g.fillRect(GX-6,GY-6,17*C+12,10*C+12);g.drawImage(t<T2?A:B,GX,GY);
+ const y=464;
+ if(t<T1){g.fillStyle=`rgba(255,84,84,${.25+.3*p})`;for(const[a,b]of free)g.fillRect(GX+a*C+1,GY+b*C+1,C-2,C-2);text(free.length+' free cells, scattered',y,30,'#ff7a7a')}
+ else if(t<T2){const d=t>T1+.3?3:0;g.fillStyle='#1d7f77';g.fillRect(W/2-120,y-34+6,240,46);g.fillStyle=d?'#fff':TURQ;g.fillRect(W/2-120,y-34+d,240,46);text('One key',y-2+d,28,'#0d2523')}
+ else if(t<T3){box(BLOCK,TURQ,`rgba(63,208,196,${.12+.2*p})`);text('Now there is room',y,32,TURQ)}
+ else{for(const m of MACHINES)box(m,'#ffd84a');text('Machines can stay where they are',y,30,'#ffd84a')}
+}
+</script>
