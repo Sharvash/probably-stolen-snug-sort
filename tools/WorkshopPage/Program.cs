@@ -6,23 +6,31 @@ using System.Text;
 using Steamworks;
 
 const uint AppId = 4348910;
-const string Title = "Snug Sort", GifStem = "in-game";
+const string GifStem = "in-game";
 const int MaxBytes = 7999;            // Steam's limit for a description, in UTF-8
+const int MaxTitleBytes = 128;        // and for a title
 const int MaxImageBytes = 1 << 20;    // and for an image
-var pages = new[] { ("english", "description.txt"), ("russian", "description.ru.txt"), ("schinese", "description.zh.txt") };
+// Players look for a sort, not for this name, so the titles say what the mod does. In the game it is just Snug Sort.
+var pages = new[]
+{
+    ("english", "Snug Sort: Compact Inventory Sort", "description.txt"),
+    ("russian", "Snug Sort: компактная сортировка инвентаря", "description.ru.txt"),
+    ("schinese", "Snug Sort：紧凑整理背包与仓库", "description.zh.txt"),
+};
 
 if (args.Length != 1) return Fail("Usage: WorkshopPage <workshop folder>");
 if (!ulong.TryParse(File.ReadAllText(Path.Combine(args[0], "item-id.txt")).Trim(), out ulong id) || id == 0) return Fail("item-id.txt holds no item number.");
 var item = new PublishedFileId_t(id);
 
 // Everything is checked before anything is sent.
-var texts = new List<(string language, string text)>();
-foreach (var (language, file) in pages)
+var texts = new List<(string language, string title, string text)>();
+foreach (var (language, title, file) in pages)
 {
+    if (Encoding.UTF8.GetByteCount(title) > MaxTitleBytes) return Fail($"{language}: the title is longer than {MaxTitleBytes} bytes.");
     string text = Clean(File.ReadAllText(Path.Combine(args[0], file)));
     int bytes = Encoding.UTF8.GetByteCount(text);
     if (bytes == 0 || bytes > MaxBytes) return Fail($"{file} has {bytes} bytes, allowed are 1 to {MaxBytes}.");
-    texts.Add((language, text));
+    texts.Add((language, title, text));
 }
 byte[] gif = File.ReadAllBytes(Path.Combine(args[0], GifStem + ".gif"));
 if (gif.Length == 0 || gif.Length >= MaxImageBytes) return Fail($"{GifStem}.gif has {gif.Length} bytes, it has to be smaller than {MaxImageBytes}.");
@@ -33,11 +41,11 @@ Environment.SetEnvironmentVariable("SteamAppId", AppId.ToString());   // SteamAP
 if (!SteamAPI.Init()) return Fail("No connection to Steam. Start the Steam client and sign in as the owner of the mod.");
 try
 {
-    foreach (var (language, text) in texts)
+    foreach (var (language, title, text) in texts)
     {
-        if (OnPage(language) is [var title, var description] && title == Title && Clean(description) == text) { Console.WriteLine($"{language}: already up to date"); continue; }
+        if (OnPage(language) is [var oldTitle, var description] && oldTitle == title && Clean(description) == text) { Console.WriteLine($"{language}: already up to date"); continue; }
         UGCUpdateHandle_t update = SteamUGC.StartItemUpdate(new AppId_t(AppId), item);
-        if (!SteamUGC.SetItemUpdateLanguage(update, language) || !SteamUGC.SetItemTitle(update, Title) || !SteamUGC.SetItemDescription(update, text))
+        if (!SteamUGC.SetItemUpdateLanguage(update, language) || !SteamUGC.SetItemTitle(update, title) || !SteamUGC.SetItemDescription(update, text))
             return Fail($"{language}: Steam did not take the text.");
         if (Submit(update) is string why) return Fail($"{language}: not uploaded, Steam says: {why}");
         Console.WriteLine($"{language}: uploaded");

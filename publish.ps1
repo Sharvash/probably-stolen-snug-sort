@@ -1,7 +1,7 @@
 # Builds the mod, installs it locally and uploads the same files to the Steam Workshop.
 # Run: powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login>
 # The change note comes from workshop/changenote.txt, in all languages. Its first line is the version; -Note "What changed" replaces it.
-# The descriptions in all languages and workshop/in-game.gif go up through the Steam client: it has to be running, signed in with the same account.
+# The titles and descriptions in all languages and workshop/in-game.gif go up through the Steam client: it has to be running, signed in with the same account.
 # Only these, without a new version: publish.ps1 -PageOnly
 # The first upload creates a hidden item; make it public on its Workshop page. steamcmd itself asks for the password.
 [CmdletBinding(DefaultParameterSetName = 'Upload')]
@@ -61,8 +61,8 @@ $lines = @('"workshopitem"', '{',
     "    `"publishedfileid`" `"$id`"",
     ('    "contentfolder" ' + (Quote (Join-Path $PSScriptRoot 'dist/SnugSort'))),
     ('    "previewfile" ' + (Quote (Join-Path $PSScriptRoot 'workshop/preview.gif'))))
-if ($id -eq '0') { $lines += '    "visibility" "2"' }   # later uploads keep what is set on the Workshop page
-$lines += @('    "title" "Snug Sort"', ('    "changenote" ' + (Quote $Note)), '}')
+if ($id -eq '0') { $lines += '    "visibility" "2"', '    "title" "Snug Sort"' }   # later uploads keep what is set on the Workshop page
+$lines += @(('    "changenote" ' + (Quote $Note)), '}')
 $vdf = Join-Path $PSScriptRoot 'dist/workshop.vdf'
 [IO.File]::WriteAllText($vdf, ($lines -join "`n") + "`n", $utf8)
 
