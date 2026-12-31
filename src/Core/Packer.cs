@@ -309,6 +309,52 @@ namespace SnugSort.Core
         // Full rows look tidier still, so a block has to be clearly better than they are.
         private const double FullRows = Tidy * 1.1;
 
+        /// <summary>
+        /// Solves again from each result until nothing gets better or the time is up. Otherwise the player's next sort of the
+        /// same container would do that and move everything once more. A layout that is not clearly better is not worth moving for.
+        /// </summary>
+        public static PackResult Settle(PackProblem problem, PackMode mode, int budgetMs, Func<bool>? cancelled = null)
+        {
+            var clock = Stopwatch.StartNew();
+            PackResult result = new Packer(problem, mode).Solve(budgetMs, cancelled: cancelled);
+            Stats before = result.Before;
+            int tries = result.Tries;
+            bool improved = result.Improved;
+            PackItem[] current = problem.Items;
+            while (result.Improved && !(cancelled != null && cancelled()))
+            {
+                int left = budgetMs - (int)clock.ElapsedMilliseconds;
+                if (left < 20) break;
+                current = Turned(current, result.Spots);
+                var next = new PackProblem
+                {
+                    Width = problem.Width, Height = problem.Height, Blocked = problem.Blocked,
+                    Items = current,
+                };
+                result = new Packer(next, mode).Solve(left, cancelled: cancelled);
+                tries += result.Tries;
+            }
+            Stats after = result.After;
+            bool better = after.Stray < before.Stray || after.Room > before.Room || after.Rows < before.Rows || after.IdBlocks < before.IdBlocks ||
+                (mode == PackMode.ByType && after.TypeBlocks < before.TypeBlocks);
+            if (!improved || !better)
+                return new PackResult { Spots = problem.Items.Select(i => i.Start).ToArray(), Before = before, After = before, Tries = tries };
+            // The poses were put in another order on the way: back to the caller's.
+            Spot[] spots = result.Spots.Select((s, i) => new Spot(Array.IndexOf(problem.Items[i].Poses, current[i].Poses[s.Pose]), s.X, s.Y)).ToArray();
+            return new PackResult { Spots = spots, Improved = true, Before = before, After = after, Tries = tries };
+        }
+
+        /// <summary>The items as the next sort would read them: the pose they lie in now comes first, then the others by orientation.</summary>
+        private static PackItem[] Turned(PackItem[] items, Spot[] spots) => items.Select((item, i) =>
+        {
+            Pose now = item.Poses[spots[i].Pose];
+            return new PackItem
+            {
+                Id = item.Id, Type = item.Type, Start = new Spot(0, spots[i].X, spots[i].Y),
+                Poses = new[] { now }.Concat(item.Poses.Where(p => p != now).OrderBy(p => p.Orientation)).ToArray(),
+            };
+        }).ToArray();
+
         public PackResult Solve(int budgetMs, int maxTries = int.MaxValue, Func<bool>? cancelled = null)
         {
             var clock = Stopwatch.StartNew();

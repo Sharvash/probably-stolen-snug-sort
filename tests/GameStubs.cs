@@ -122,6 +122,7 @@ public class GameItem
 {
     public string identifier = ""; public List<string> itemTypes = new(); public GridShape modifiedShape = new(); public TagSystem state = new();
     public GameInventory? parentInventory; public PixelWindow? contentWindow; public bool Pinned, Locked;
+    public HashSet<string> Tags = new(); public bool IsTag(string tag) => Tags.Contains(tag);
     public bool MayRemove() => !Locked;
 }
 public class PixelElement { public int widthPixels, heightPixels; public Handler handler = new(); }

@@ -130,6 +130,20 @@ foreach (int ms in new[] { 150, 300, 1000, 3000 })
         if (ms == 3000) Console.WriteLine(Draw(pinnedBox, r.Spots, i => i.Id[0]));
     }
 
+// Sorting the same container again must find nothing to do: the first sort goes on until nothing gets better.
+foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+    foreach (var (name, start) in new[] { ("real", RealBox.Load()), ("pinned", RealBox.LoadPinned()) })
+    {
+        var first = Packer.Settle(start, mode, 6000);
+        var again = new PackProblem { Width = start.Width, Height = start.Height, Blocked = start.Blocked, Items = start.Items.Select((it, i) => {
+            var now = it.Poses[first.Spots[i].Pose];
+            return new PackItem { Id = it.Id, Type = it.Type, Start = new Spot(0, first.Spots[i].X, first.Spots[i].Y), Poses = new[] { now }.Concat(it.Poses.Where(q => q != now)).ToArray() }; }).ToArray() };
+        var second = Packer.Settle(again, mode, 6000);
+        bool ok = Valid(start, first.Spots) && first.Improved && first.After.Stray == 0 && !second.Improved;
+        if (!ok) bad++;
+        Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}sorted twice, {name} container, {mode}: {first.After}, the second sort {(second.Improved ? "moved items again: " + second.After : "leaves it alone")}");
+    }
+
 // The game's Mono runs this slower than .NET does here, so the real container also has to work out with much less time.
 var box = RealBox.Load();
 foreach (int ms in new[] { 150, 300, 1000, 3000 })

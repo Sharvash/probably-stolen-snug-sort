@@ -34,7 +34,34 @@ namespace SnugSort
             public int OriginX, OriginY;
             public readonly List<(GameItem item, GridShape shape)> All = new List<(GameItem item, GridShape shape)>();
             public readonly List<Movable> Movables = new List<Movable>();
+            /// <summary>What may move, also when the game has refused it a new place in this sort.</summary>
+            public readonly HashSet<GameItem> Loose = new HashSet<GameItem>();
             public readonly PackProblem Problem = new PackProblem();
+        }
+
+        /// <summary>How the last sort left a container, and with which settings.</summary>
+        private sealed class Sorted
+        {
+            public string Settings = "";
+            public List<(GameItem item, GridShape shape)> All = new List<(GameItem item, GridShape shape)>();
+            public HashSet<GameItem> Loose = new HashSet<GameItem>();
+        }
+
+        // Weak: a container that the game drops is not kept alive by this.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GameGridInventory, Sorted> Last =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<GameGridInventory, Sorted>();
+
+        private static string Settings(PackMode mode) => $"{mode} {ModEntry.BudgetMs} {ModEntry.Rotate?.Value} {ModEntry.KeepMachines?.Value}";
+
+        /// <summary>The search is random and limited by time, so it could find another layout that is just as good and move everything again.</summary>
+        private static bool AlreadySorted(Snapshot s, PackMode mode) =>
+            Last.TryGetValue(s.Inventory, out Sorted? last) && last!.Settings == Settings(mode) && last.All.Count == s.All.Count && last.Loose.SetEquals(s.Loose) &&
+            !s.All.Where((e, i) => !ReferenceEquals(e.item, last.All[i].item) || !SameShape(e.shape, last.All[i].shape)).Any();
+
+        private static void RememberSorted(Snapshot s, PackMode mode)
+        {
+            Last.Remove(s.Inventory);
+            Last.Add(s.Inventory, new Sorted { Settings = Settings(mode), Loose = s.Loose, All = s.All.Select(e => (e.item, e.item.modifiedShape.Clone())).ToList() });
         }
 
         internal static void Run(GameGridInventory inventory, PackMode mode)
@@ -53,6 +80,7 @@ namespace SnugSort
                 Snapshot? snapshot = Read(inventory, keep);
                 if (snapshot == null) { Toast.Show("msg_too_wide"); return; }
                 if (snapshot.Movables.Count == 0) { Toast.Show("msg_nothing"); return; }
+                if (keep.Count == 0 && AlreadySorted(snapshot, mode)) { Toast.Show("msg_tidy"); return; }
                 int budget = ModEntry.BudgetMs;
                 PackResult? result = null;
                 long spent = 0;
@@ -62,7 +90,7 @@ namespace SnugSort
                 started = ModHelper.RunInBackground(ModEntry.Id, token =>
                 {
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    try { result = new Packer(problem, mode).Solve(budget, cancelled: () => token.IsCancellationRequested); spent = clock.ElapsedMilliseconds; }
+                    try { result = Packer.Settle(problem, mode, budget, () => token.IsCancellationRequested); spent = clock.ElapsedMilliseconds; }
                     catch (Exception ex) { error = ex; }
                 }, onFinished: () => Finish(snapshot, mode, keep, result, error, $"{spent} of {budget} ms"));
                 if (!started) Toast.Show("msg_failed");
@@ -78,9 +106,12 @@ namespace SnugSort
             try
             {
                 if (Hotkey.Dragging() || !StillSame(snapshot)) { Toast.Show("msg_changed"); ModEntry.Log?.Log("The container changed while sorting, nothing was moved."); return; }
-                if (!result.Improved) { Toast.Show("msg_tidy"); ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before}), {result.Tries} tries, {time}."); return; }
+                if (!result.Improved) { RememberSorted(snapshot, mode); Toast.Show("msg_tidy"); ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before}), {result.Tries} tries, {time}."); return; }
                 Apply(snapshot, result.Spots);
                 RememberUndo(snapshot);
+                RememberSorted(snapshot, mode);
+                if (ModEntry.KeepMachines?.Value ?? false)   // shows which machine the rule does not know yet
+                    ModEntry.Log?.Log("Not seen as machines: " + string.Join(", ", snapshot.Movables.Select(m => $"{m.Item.identifier} [{string.Join(" ", Types(m.Item))}]").Distinct()));
                 ModEntry.Log?.Log($"{mode}: {result.Before} -> {result.After}, {result.Tries} tries, {time}.");
             }
             catch (Refused refused) when (keep.Count < MaxRetries && keep.Add(refused.Item))
@@ -113,7 +144,9 @@ namespace SnugSort
                 int left = shape.minX + dx - box.minX, top = shape.minY + dy - box.minY;
                 bool sound = Mark(rows, left, top, width, used);
                 string[] types = Types(item);
-                if (!sound || keep.Contains(item) || IsFixed(item, inventory) || keepMachines && IsMachine(item, types))
+                bool loose = sound && !IsFixed(item, inventory) && !(keepMachines && IsMachine(item, types));
+                if (loose) s.Loose.Add(item);
+                if (!loose || keep.Contains(item))
                 {
                     Mark(rows, left, top, width, blocked);
                     continue;
@@ -136,9 +169,25 @@ namespace SnugSort
         private static bool IsFixed(GameItem item, GameGridInventory inventory) =>
             !ReferenceEquals(item.parentInventory, inventory) || !item.MayRemove() || (bool)Anchored.Invoke(null, new object[] { item })!;
 
-        /// <summary>Machines and what powers them: these work with their neighbours.</summary>
+        // Not every machine has the type MACHINE. The Scrap Compactor, Parts Organizer and Wire Spooler share the first tag.
+        private static readonly string[] MachineTags =
+        {
+            "MATERIAL_COMPACTOR_TOOL_TAG", "STANDARD_MACHINE_TAG", "MACHINE_RECHARGABLE_TAG", "machinery", "machinery_drawn_power",
+            "BROKEN_MACHINE_TAG", "RUINED_MACHINE_V2_TAG",
+        };
+        // Devices whose type or tag is not known for certain.
+        private static readonly HashSet<string> MachineIds = new HashSet<string>
+        {
+            "powerblock", "scrap_compactor", "parts_organizer", "wire_spooler", "ammo_press", "animal_cage", "auto_butcher", "blender",
+            "bottle_printer", "box_dispenser", "chem_finisher", "current_converter", "deconstructor", "evaporator", "gutterflow_press",
+            "heating_plate", "hydroponic", "intake_hopper", "outlet_hopper", "makeshift_reactor", "mirage_generator", "module_programmer",
+            "module_programmer_hypertech", "plant_analyser",
+            "plant_dna_manipulator", "printer", "ras", "ras_water_tank", "recycler", "repackager", "spectral_analyser", "storage_coordinator",
+            "vacuum_robot", "vending_fountain", "vending_fountain_core", "vending_machine", "vending_machine_core", "water_tank",
+        };
+
         private static bool IsMachine(GameItem item, string[] types) =>
-            item.identifier == "powerblock" || types.Any(t => t == "MACHINE" || t == "MACHINERY" || t == "ENERGY_ARRAY");
+            types.Any(t => t == "MACHINE" || t == "MACHINERY" || t == "ENERGY_ARRAY") || MachineIds.Contains(item.identifier) || MachineTags.Any(tag => item.IsTag(tag));
 
         private static string[] Types(GameItem item)
         {

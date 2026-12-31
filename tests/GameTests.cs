@@ -75,6 +75,18 @@ static class GameTests
             ModEntry.KeepMachines!.Value = true; Sorter.Run(inv, PackMode.Compact); ModEntry.KeepMachines.Value = false;
             Check(a == At(3) && b == At(6) && State(inv) != before && Sound(inv), "machines stay when the player wants it, the rest is sorted");
             Sorter.Run(inv, PackMode.Compact); Check(a != At(3) || b != At(6), "machines move otherwise");
+            inv = Box(); inv.childItems[3].identifier = "wire_spooler"; inv.childItems[6].Tags.Add("MATERIAL_COMPACTOR_TOOL_TAG"); a = At(3); b = At(6);
+            ModEntry.KeepMachines.Value = true; Sorter.Run(inv, PackMode.Compact); ModEntry.KeepMachines.Value = false;
+            Check(a == At(3) && b == At(6) && Sound(inv) && ModLog.Lines.Any(l => l.Contains("Not seen as machines") && !l.Contains("wire_spooler")), "machines without the type MACHINE stay too, the log names the rest");
+        }
+        {
+            var inv = Box(); int searches = 0; void Sort(PackMode m) { ModHelper.WhileSolving = () => searches++; Sorter.Run(inv, m); ModHelper.WhileSolving = null; }
+            Sort(PackMode.ByType); string first = State(inv); Sort(PackMode.ByType); Sort(PackMode.ByType);
+            Check(searches == 1 && State(inv) == first, "sorted again with nothing changed: not even searched");
+            Sort(PackMode.Compact); Check(searches == 2, "the other way of sorting is searched");
+            Sort(PackMode.Compact); inv.childItems[0].Pinned = true; Sort(PackMode.Compact); Check(searches == 3, "searched again after an item was pinned");
+            InventorySortHelper.Undo(inv); Sort(PackMode.Compact); inv.childItems.RemoveAt(1); int had = searches; Sort(PackMode.Compact); Check(searches == had + 1, "searched again after an item was taken out");
+            ModEntry.Quality!.Value = ModEntry.Qualities[1]; Sort(PackMode.Compact); ModEntry.Quality.Value = ModEntry.Qualities[0]; Check(searches == had + 2, "searched again with another quality");
         }
         {
             var mod = new ModEntry(); mod.OnEnable();
