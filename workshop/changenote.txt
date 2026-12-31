@@ -1,7 +1,13 @@
-0.4.1
+0.5.0
 
-Sorting is about 2.5 times faster, same rules.
+- A key that sorts the container under the mouse. Set it in the game's options, under key binds; it is not set at first.
+- New setting "Do not move machines" (off by default): machines and power blocks stay, the rest is sorted around them.
+- A short message when a sort moves nothing, with the reason. It can be turned off.
 
-Сортировка примерно в 2,5 раза быстрее, правила те же.
+- Клавиша, которая сортирует контейнер под мышью. Назначается в настройках игры, в разделе с клавишами; сначала не назначена.
+- Новая настройка «Не двигать машины» (по умолчанию выключена): машины и блоки питания остаются на месте, остальное укладывается вокруг них.
+- Короткое сообщение с причиной, если сортировка ничего не переместила. Его можно отключить.
 
-整理速度提升至约 2.5 倍，规则不变。
+- 新增快捷键：整理鼠标所指的容器。请在游戏选项的按键绑定中设置，默认未设置。
+- 新增设置“不移动机器”（默认关闭）：机器和电源块留在原位，其余物品围绕它们整理。
+- 整理后没有移动任何物品时，会用一行文字说明原因，可以关闭。

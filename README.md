@@ -23,11 +23,13 @@ game's Mods menu and restart the game. To build it yourself, see below.
 ## How it works
 
 - Right-click an empty cell of a container and pick one of the two top rows. They are worded like the game's own rows, but turquoise.
+- Or point at a container and press the sort key. Set it first in the game's options, under key binds. Whether it sorts compactly or by type is chosen in the mod's settings.
 - Items pinned in the game stay where they are. If they are in the way at the bottom right, the free cells may be gathered between them instead. The game's own sorts work as before, and its undo covers this mod too.
 - Items are turned (can be switched off in the mod's settings) but never mirrored. Supply crates are not turned.
 - The settings offer three sorting qualities: Fast (up to 0.3 s), Normal (up to 1 s) and Best (up to 3 s, for large storage).
 - If the game refuses an item's new place, that item stays where it was. On any error the old layout comes back.
-- Pin machines that depend on their neighbours (power, the Repackager) before sorting: the mod does not know about neighbours.
+- When a sort moves nothing, a short line at the top of the screen says why (can be switched off).
+- Machines that depend on their neighbours (power, the Repackager): the mod does not know about neighbours. Pin them, or switch on "Do not move machines" in the settings.
 
 ## Build and install on Windows
 

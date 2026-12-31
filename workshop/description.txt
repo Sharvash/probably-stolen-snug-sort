@@ -1,9 +1,13 @@
+[b]More free space in the same container, no cheats.[/b]
+
 Adds two rows to the game's own sort menu (right-click an empty cell of a container):
 [list]
 [*][b]Top · Compact[/b]: packs without gaps and gathers the free cells at the bottom right, as a block where possible, so that more items fit in.
 [*][b]Top · Compact by Type[/b]: weapons with weapons, food with food, and still compact.
 [/list]
 Identical items are kept together where possible. The new rows are turquoise, so you can tell them from the game's own.
+
+Or point at a container and press a [b]sort key[/b]: set it in the game's options, under key binds.
 
 [h2]No cheats[/h2]
 The mod only moves and turns items, and asks for no permissions.
@@ -14,11 +18,11 @@ The mod only moves and turns items, and asks for no permissions.
 [/list]
 
 [h2]Settings[/h2]
-Gear icon in the Mods menu: sorting quality (Fast, Normal, Best) and whether items may be turned.
+Gear icon in the Mods menu: sorting quality (Fast, Normal, Best), whether items may be turned, whether machines may be moved, what the sort key does, and messages.
 
 [h2]Good to know[/h2]
 [list]
-[*]The mod does not know which machines need their neighbours. Pin those before sorting.
+[*]The mod does not know which machines need their neighbours. Pin those, or switch on "Do not move machines".
 [*]Some shapes and pinned items make a layout without holes impossible. Then it leaves as few as it can find.
 [*]Not tested together with other sorting mods.
 [/list]
