@@ -1,8 +1,8 @@
 # Builds the mod, installs it locally and uploads the same files to the Steam Workshop.
 # Run: powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login>
 # The change note comes from workshop/changenote.txt, in all languages. Its first line is the version; -Note "What changed" replaces it.
-# The descriptions in all languages go up through the Steam client: it has to be running, signed in with the same account.
-# Only the descriptions, without a new version: publish.ps1 -PageOnly
+# The descriptions in all languages and workshop/in-game.gif go up through the Steam client: it has to be running, signed in with the same account.
+# Only these, without a new version: publish.ps1 -PageOnly
 # The first upload creates a hidden item; make it public on its Workshop page. steamcmd itself asks for the password.
 [CmdletBinding(DefaultParameterSetName = 'Upload')]
 param(
@@ -16,7 +16,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Update-Page {
     dotnet run --project (Join-Path $PSScriptRoot 'tools/WorkshopPage') -c Release "--property:GameDir=$($GameDir.TrimEnd('\', '/'))" -- (Join-Path $PSScriptRoot 'workshop')
-    if ($LASTEXITCODE -ne 0) { throw 'The descriptions were not all uploaded, see above. Try again with: publish.ps1 -PageOnly' }
+    if ($LASTEXITCODE -ne 0) { throw 'The Workshop page was not fully updated, see above. Try again with: publish.ps1 -PageOnly' }
 }
 
 if ($PageOnly) {

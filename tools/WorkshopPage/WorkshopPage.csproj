@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Uploads the descriptions in all languages, which steamcmd cannot do. Uses the game's own Steamworks.NET. publish.ps1 runs it. -->
+  <!-- Uploads the descriptions in all languages and the GIF from the game, which steamcmd cannot do. Uses the game's own Steamworks.NET. publish.ps1 runs it. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>

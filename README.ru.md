@@ -65,8 +65,8 @@ powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <логин Steam>
 Её номер сохраняется в `workshop/item-id.txt`: закоммитьте этот файл, иначе следующая загрузка создаст вторую страницу.
 Перед каждой загрузкой опишите изменения в `workshop/changenote.txt` на всех языках; первая строка в нём: версия из `manifest.xml`.
 Описание и картинка лежат в `workshop/`. Описания загружаются на всех языках: `description.txt` (английский),
-`description.ru.txt` и `description.zh.txt` (упрощённый китайский). Для этого клиент Steam должен быть запущен под тем же аккаунтом.
-Загрузить только описания, без новой версии: `powershell -ExecutionPolicy Bypass -File publish.ps1 -PageOnly`.
+`description.ru.txt` и `description.zh.txt` (упрощённый китайский). `in-game.gif` попадает к изображениям на странице и заменяет там свою прежнюю версию. Для этого клиент Steam должен быть запущен под тем же аккаунтом.
+Загрузить только описания и эту гифку, без новой версии: `powershell -ExecutionPolicy Bypass -File publish.ps1 -PageOnly`.
 
 ## Проверка без игры
 

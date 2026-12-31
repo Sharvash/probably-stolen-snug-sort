@@ -64,8 +64,8 @@ The script builds the mod, downloads steamcmd on the first run and uploads the m
 Its number is kept in `workshop/item-id.txt`: commit that file, or the next upload creates a second page.
 Before each upload, describe the changes in `workshop/changenote.txt`, in all languages; its first line is the version from `manifest.xml`.
 The description and the picture are in `workshop/`. The descriptions are uploaded in all languages: `description.txt` (English),
-`description.ru.txt` and `description.zh.txt` (Simplified Chinese). For that the Steam client has to be running, signed in with the same account.
-To upload only the descriptions, without a new version: `powershell -ExecutionPolicy Bypass -File publish.ps1 -PageOnly`.
+`description.ru.txt` and `description.zh.txt` (Simplified Chinese). `in-game.gif` goes to the images of the page and replaces its older version. For that the Steam client has to be running, signed in with the same account.
+To upload only the descriptions and this GIF, without a new version: `powershell -ExecutionPolicy Bypass -File publish.ps1 -PageOnly`.
 
 ## Test without the game
 
