@@ -45,7 +45,7 @@ $lines = @('"workshopitem"', '{',
     '    "appid" "4348910"',
     "    `"publishedfileid`" `"$id`"",
     ('    "contentfolder" ' + (Quote (Join-Path $PSScriptRoot 'dist/SnugSort'))),
-    ('    "previewfile" ' + (Quote (Join-Path $PSScriptRoot 'workshop/preview.png'))))
+    ('    "previewfile" ' + (Quote (Join-Path $PSScriptRoot 'workshop/preview.gif'))))
 if ($id -eq '0') { $lines += '    "visibility" "2"' }   # later uploads keep what is set on the Workshop page
 $lines += @('    "title" "Snug Sort"', ('    "description" ' + (Quote $description)), ('    "changenote" ' + (Quote $Note)), '}')
 $vdf = Join-Path $PSScriptRoot 'dist/workshop.vdf'

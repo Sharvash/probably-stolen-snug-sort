@@ -13,7 +13,7 @@ When item shapes or pinned items make a layout without holes impossible, the mod
 
 It changes nothing else in the game: no money, no items, no odds. It asks for no permissions and uses neither files nor the network.
 
-![A container before and after sorting](workshop/preview.png)
+![A container before and after sorting](workshop/preview.gif)
 
 ## Install
 

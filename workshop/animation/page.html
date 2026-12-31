@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c" width="640" height="640"></canvas><script>
+let D; const S=640,C=25,GX=20,GY=214,g=document.getElementById('c').getContext('2d');
+const TURQ='#3fd0c4';
+const COL={HOUSEHOLD_GOOD:'#8fa3b5',TOOL:'#d9a441',MACHINE:'#5a6b8c',MEDICAL:'#e8e4da',MATERIAL:'#a9744f',STORAGE:'#6f8f4e',JUNK:'#7d7468',LUXURY_ITEM:'#b06fd0',WATER_PURIFICATION_SUPPLY:'#4fb3e8',DOCUMENT:'#c9b48a',FOOD:'#e2683c'};
+const ID={pink:'#e88fb4',blue:'#4c86d9',red:'#d2504a',orange:'#ee9440',glass:'#a5d3dc',tin:'#98a2ab',pitcher:'#7fb6c4',water_l:'#5cc0e6',paper:'#ddd6c4'};
+const shade=(h,k)=>{const n=parseInt(h.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(k>0?v+(255-v)*k:v*(1+k))));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`};
+const ease=t=>t<0?0:t>1?1:t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tile(x,y,w,h,c,lift){const X=GX+x*C+1,Y=GY+y*C+1-lift,W=w*C-2,H=h*C-2;
+ if(lift>.5){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(X+3,Y+4+lift,W,H)}
+ g.fillStyle=shade(c,-.45);g.fillRect(X,Y,W,H);g.fillStyle=c;g.fillRect(X+2,Y+2,W-4,H-4);
+ g.fillStyle=shade(c,.35);g.fillRect(X+2,Y+2,W-4,3);g.fillRect(X+2,Y+2,3,H-4);
+ g.fillStyle=shade(c,-.18);g.fillRect(X+2,Y+H-5,W-4,3);
+ if(w>=2&&h>=2){g.fillStyle=shade(c,-.18);g.fillRect(X+9,Y+9,W-18,H-18);g.fillStyle=shade(c,.12);g.fillRect(X+11,Y+11,W-22,H-22)}}
+function text(s,x,y,size,color,align='center',weight=800){g.font=`${weight} ${size}px "Avenir Next","Helvetica Neue",sans-serif`;g.textAlign=align;g.textBaseline='alphabetic';g.fillStyle=color;g.fillText(s,x,y)}
+function freeCells(L){const u=Array.from({length:D.h},()=>Array(D.w).fill(0));L.forEach(q=>{for(let b=0;b<q.h;b++)for(let a=0;a<q.w;a++)u[q.y+b][q.x+a]=1});const r=[];u.forEach((row,y)=>row.forEach((v,x)=>{if(!v)r.push([x,y])}));return r}
+// timeline in seconds
+const T1=1.5,T2=2.0,T3=3.7,T4=5.0,T5=5.6,END=7.6;
+function draw(t){const A=D.before,B=D.byType,fa=freeCells(A),fb=freeCells(B);
+ const fx=Math.min(...fb.map(c=>c[0])),fy=Math.min(...fb.map(c=>c[1])),fw=Math.max(...fb.map(c=>c[0]))-fx+1,fh=Math.max(...fb.map(c=>c[1]))-fy+1;
+ g.fillStyle='#12171c';g.fillRect(0,0,S,S);
+ text('SNUG SORT',S/2,92,84,'#ffffff');
+ text('More free space. No cheats.',S/2,140,34,TURQ,'center',700);
+ g.fillStyle='#2b353e';g.fillRect(GX-6,GY-6,D.w*C+12,D.h*C+12);
+ for(let y=0;y<D.h;y++)for(let x=0;x<D.w;x++){g.fillStyle='#1a2127';g.fillRect(GX+x*C+1,GY+y*C+1,C-2,C-2)}
+ const pulse=.55+.45*Math.sin(t*7);
+ if(t<T2)for(const[x,y]of fa){g.fillStyle=`rgba(255,84,84,${.45+.4*pulse})`;g.fillRect(GX+x*C+1,GY+y*C+1,C-2,C-2)}
+ const n=A.length;
+ const order=[...Array(n).keys()].map(i=>{const d=(B[i].x+B[i].y*1.5)/(D.w+D.h*1.5)*.55;const k=ease((t-T2-d)/(T3-T2-.55));return[i,k]});
+ order.sort((p,q)=>(p[1]>0&&p[1]<1)-(q[1]>0&&q[1]<1));
+ for(const[i,k]of order){const a=A[i],b=B[i],m=(u,v)=>u+(v-u)*k,moved=a.x!=b.x||a.y!=b.y;tile(m(a.x,b.x),m(a.y,b.y),m(a.w,b.w),m(a.h,b.h),ID[D.items[i].id]||COL[D.items[i].type]||'#888',moved?Math.sin(Math.PI*k)*8:0)}
+ if(t>=T3&&t<T5){g.strokeStyle=TURQ;g.lineWidth=4;g.strokeRect(GX+fx*C+2,GY+fy*C+2,fw*C-4,fh*C-4);g.fillStyle=`rgba(63,208,196,${.2+.25*pulse})`;g.fillRect(GX+fx*C,GY+fy*C,fw*C,fh*C)}
+ if(t>=T4){const k=Math.min(1,(t-T4)/(T5-T4)),e=k*k;tile(fx,fy+(1-e)*6.5,fw,fh,'#f2c230',0);
+  if(k==1){g.strokeStyle='#fff3b0';g.lineWidth=3;g.strokeRect(GX+fx*C+1,GY+fy*C+1,fw*C-2,fh*C-2)}}
+ // bottom line
+ const by=560;
+ if(t<T1){text('12 free cells, but nothing big fits',S/2,by,32,'#ff7a7a','center',700)}
+ else if(t<T3){const press=t<T1+.22;const w=470,h=64,x=(S-w)/2,y=by-44+(press?3:0);g.fillStyle=press?'#ffffff':TURQ;g.fillRect(x,y,w,h);text('Top · Compact by Type',S/2,y+43,34,'#0d2523','center',800)}
+ else if(t<T4||t>=T5)text(t<T5?'The same 12 cells, in one block':'Now it fits!',S/2,by,t<T5?34:44,t<T5?TURQ:'#ffd84a','center',800);
+}
+window.DUR=END;
+</script>
