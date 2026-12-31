@@ -1,6 +1,7 @@
 # Finds the game, builds the mod against its DLLs and puts it into the game's Mods folder.
 # Run: powershell -ExecutionPolicy Bypass -File install.ps1 [-GameDir "D:\Games\Probably Stolen"]
-param([string]$GameDir, [string]$SteamDir)
+# publish.ps1 runs it too and then uses $GameDir; -FindOnly stops before the build.
+param([string]$GameDir, [string]$SteamDir, [switch]$FindOnly)
 $ErrorActionPreference = 'Stop'
 
 function Find-Game {
@@ -24,6 +25,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $managed 'Assembly-CSharp.dll'))) { 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET SDK 8 is missing. Install it: winget install Microsoft.DotNet.SDK.8, then open a new window.' }
 if (Get-Process -Name 'Probably Stolen' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
 Write-Host "Game: $GameDir"
+if ($FindOnly) { return }
 
 $built = Join-Path $PSScriptRoot 'dist/SnugSort'
 if (Test-Path -LiteralPath $built) { Remove-Item -LiteralPath $built -Recurse -Force }

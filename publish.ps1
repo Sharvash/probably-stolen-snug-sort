@@ -1,14 +1,29 @@
 # Builds the mod, installs it locally and uploads the same files to the Steam Workshop.
 # Run: powershell -ExecutionPolicy Bypass -File publish.ps1 -Account <Steam login>
 # The change note comes from workshop/changenote.txt, in all languages. Its first line is the version; -Note "What changed" replaces it.
+# The descriptions in all languages go up through the Steam client: it has to be running, signed in with the same account.
+# Only the descriptions, without a new version: publish.ps1 -PageOnly
 # The first upload creates a hidden item; make it public on its Workshop page. steamcmd itself asks for the password.
+[CmdletBinding(DefaultParameterSetName = 'Upload')]
 param(
-    [Parameter(Mandatory = $true)][string]$Account,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Upload')][string]$Account,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Page')][switch]$PageOnly,
     [string]$Note,
     [string]$GameDir, [string]$SteamDir, [string]$SteamCmd
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
+
+function Update-Page {
+    dotnet run --project (Join-Path $PSScriptRoot 'tools/WorkshopPage') -c Release "--property:GameDir=$($GameDir.TrimEnd('\', '/'))" -- (Join-Path $PSScriptRoot 'workshop')
+    if ($LASTEXITCODE -ne 0) { throw 'The descriptions were not all uploaded, see above. Try again with: publish.ps1 -PageOnly' }
+}
+
+if ($PageOnly) {
+    . (Join-Path $PSScriptRoot 'install.ps1') -GameDir $GameDir -SteamDir $SteamDir -FindOnly
+    Update-Page
+    return
+}
 
 if (-not $Note) {
     # Read from a file, because the console may garble or cut off pasted Chinese text.
@@ -17,7 +32,8 @@ if (-not $Note) {
     if (($Note -split '\r?\n')[0].Trim() -ne $version) { throw "workshop/changenote.txt is not about version $version. Its first line has to be the version." }
 }
 
-& (Join-Path $PSScriptRoot 'install.ps1') -GameDir $GameDir -SteamDir $SteamDir
+# With a dot, so that $GameDir is set here as well.
+. (Join-Path $PSScriptRoot 'install.ps1') -GameDir $GameDir -SteamDir $SteamDir
 
 if (-not $SteamCmd) {
     $tools = Join-Path $env:LOCALAPPDATA 'steamcmd'
@@ -40,14 +56,13 @@ if (Test-Path -LiteralPath $idFile) { $id = [IO.File]::ReadAllText($idFile).Trim
 if ($id -notmatch '^\d+$') { throw "workshop/item-id.txt does not hold a number: $id" }
 
 function Quote([string]$text) { '"' + $text.Replace('\', '\\').Replace('"', "'") + '"' }
-$description = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'workshop/description.txt'), $utf8)
 $lines = @('"workshopitem"', '{',
     '    "appid" "4348910"',
     "    `"publishedfileid`" `"$id`"",
     ('    "contentfolder" ' + (Quote (Join-Path $PSScriptRoot 'dist/SnugSort'))),
     ('    "previewfile" ' + (Quote (Join-Path $PSScriptRoot 'workshop/preview.gif'))))
 if ($id -eq '0') { $lines += '    "visibility" "2"' }   # later uploads keep what is set on the Workshop page
-$lines += @('    "title" "Snug Sort"', ('    "description" ' + (Quote $description)), ('    "changenote" ' + (Quote $Note)), '}')
+$lines += @('    "title" "Snug Sort"', ('    "changenote" ' + (Quote $Note)), '}')
 $vdf = Join-Path $PSScriptRoot 'dist/workshop.vdf'
 [IO.File]::WriteAllText($vdf, ($lines -join "`n") + "`n", $utf8)
 
@@ -62,3 +77,4 @@ if ($found -and $found -ne '0') {
 if ($code -ne 0 -or -not $found -or $found -eq '0') { throw "steamcmd did not finish the upload (exit code $code), see its messages above." }
 Write-Host 'Uploaded.'
 if ($id -eq '0') { Write-Host 'The item is hidden. Commit workshop/item-id.txt: without it the next upload would create a second item.' }
+Update-Page
