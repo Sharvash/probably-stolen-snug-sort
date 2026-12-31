@@ -4,3 +4,18 @@ cfg_rotate,旋转物品
 cfg_rotate_tip,关闭后，物品保持当前的朝向，但排列会不够紧凑。
 cfg_quality,整理质量
 cfg_quality_tip,搜索时间：Fast 最多 0.3 秒，Normal 最多 1 秒，Best 最多 3 秒。时间越长，同类物品归拢得越好，大容器尤其明显。整理期间游戏不会暂停。
+key_sort,Snug Sort：整理鼠标所指的容器
+key_sort_tip,整理方式在模组设置中选择（模组菜单中的齿轮图标）。
+cfg_keep_machines,不移动机器
+cfg_keep_machines_tip,开启后，机器和电源块留在原位，其余物品围绕它们整理。
+cfg_key_sort,整理快捷键的作用
+cfg_key_sort_tip,快捷键本身在游戏选项的按键绑定中设置。
+cfg_messages,显示提示
+cfg_messages_tip,整理后没有移动任何物品时，在屏幕上方用一行文字说明原因。
+msg_tidy,已经很整齐：没有找到更好的布局。
+msg_nothing,这里没有可以移动的物品。
+msg_no_container,请将鼠标指向要整理的容器。
+msg_not_sortable,游戏不允许在这里整理。
+msg_too_wide,这个容器太宽，无法整理。
+msg_changed,整理期间内容发生了变化，没有移动任何物品。
+msg_failed,整理失败，物品留在原处。

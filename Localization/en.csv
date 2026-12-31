@@ -4,3 +4,18 @@ cfg_rotate,Rotate items
 cfg_rotate_tip,Off: items keep the way they are turned now. The result is less compact.
 cfg_quality,Sorting quality
 cfg_quality_tip,"Search time: Fast up to 0.3 s, Normal up to 1 s, Best up to 3 s. Longer groups items better, above all in large containers. The game keeps running meanwhile."
+key_sort,Snug Sort: sort the container under the mouse
+key_sort_tip,"How it sorts is chosen in the mod's settings (Mods menu, gear icon)."
+cfg_keep_machines,Do not move machines
+cfg_keep_machines_tip,"On: machines and power blocks stay where they are, and the rest is sorted around them."
+cfg_key_sort,What the sort key does
+cfg_key_sort_tip,"Set the key itself in the game's options, under key binds."
+cfg_messages,Show messages
+cfg_messages_tip,"A short line at the top of the screen when a sort moves nothing, with the reason."
+msg_tidy,Already tidy: no better layout found.
+msg_nothing,Nothing here can be moved.
+msg_no_container,Point at a container to sort it.
+msg_not_sortable,The game does not allow sorting here.
+msg_too_wide,This container is too wide to sort.
+msg_changed,The contents changed while sorting. Nothing was moved.
+msg_failed,"Sorting failed, the items stay where they were."

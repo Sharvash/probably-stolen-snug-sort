@@ -49,9 +49,10 @@ namespace SnugSort
             bool started = false;
             try
             {
-                if (!InventorySortHelper.MaySort(inventory) || !InventorySortHelper.CanSort(inventory)) return;
+                if (!InventorySortHelper.MaySort(inventory) || !InventorySortHelper.CanSort(inventory)) { Toast.Show("msg_not_sortable"); return; }
                 Snapshot? snapshot = Read(inventory, keep);
-                if (snapshot == null || snapshot.Movables.Count == 0) return;
+                if (snapshot == null) { Toast.Show("msg_too_wide"); return; }
+                if (snapshot.Movables.Count == 0) { Toast.Show("msg_nothing"); return; }
                 int budget = ModEntry.BudgetMs;
                 PackResult? result = null;
                 long spent = 0;
@@ -64,19 +65,20 @@ namespace SnugSort
                     try { result = new Packer(problem, mode).Solve(budget, cancelled: () => token.IsCancellationRequested); spent = clock.ElapsedMilliseconds; }
                     catch (Exception ex) { error = ex; }
                 }, onFinished: () => Finish(snapshot, mode, keep, result, error, $"{spent} of {budget} ms"));
+                if (!started) Toast.Show("msg_failed");
             }
-            catch (Exception ex) { ModEntry.Log?.Error("Sorting did not start, nothing was moved: " + ex); }
+            catch (Exception ex) { Toast.Show("msg_failed"); ModEntry.Log?.Error("Sorting did not start, nothing was moved: " + ex); }
             finally { if (!started) Busy = false; }
         }
 
         private static void Finish(Snapshot snapshot, PackMode mode, HashSet<GameItem> keep, PackResult? result, Exception? error, string time)
         {
             Busy = false;
-            if (error != null || result == null) { ModEntry.Log?.Error("Sorting failed, nothing was moved: " + error); return; }
+            if (error != null || result == null) { Toast.Show("msg_failed"); ModEntry.Log?.Error("Sorting failed, nothing was moved: " + error); return; }
             try
             {
-                if (!StillSame(snapshot)) { ModEntry.Log?.Log("The container changed while sorting, nothing was moved."); return; }
-                if (!result.Improved) { ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before}), {result.Tries} tries, {time}."); return; }
+                if (Hotkey.Dragging() || !StillSame(snapshot)) { Toast.Show("msg_changed"); ModEntry.Log?.Log("The container changed while sorting, nothing was moved."); return; }
+                if (!result.Improved) { Toast.Show("msg_tidy"); ModEntry.Log?.Log($"{mode}: already as tidy as it gets ({result.Before}), {result.Tries} tries, {time}."); return; }
                 Apply(snapshot, result.Spots);
                 RememberUndo(snapshot);
                 ModEntry.Log?.Log($"{mode}: {result.Before} -> {result.After}, {result.Tries} tries, {time}.");
@@ -87,7 +89,7 @@ namespace SnugSort
                 ModEntry.Log?.Log(refused.Message + "; sorting around it.");
                 Start(snapshot.Inventory, mode, keep);
             }
-            catch (Exception ex) { ModEntry.Log?.Error("Sorting was undone: " + ex); }
+            catch (Exception ex) { Toast.Show("msg_failed"); ModEntry.Log?.Error("Sorting was undone: " + ex); }
         }
 
         private static Snapshot? Read(GameGridInventory inventory, HashSet<GameItem> keep)
@@ -101,7 +103,7 @@ namespace SnugSort
                 for (int x = 0; x < width; x++)
                     if (box.Get(x + box.minX, y + box.minY) != 0) used[y] |= 1UL << x;
             var blocked = (ulong[])used.Clone();
-            bool rotate = ModEntry.Rotate?.Value ?? true;
+            bool rotate = ModEntry.Rotate?.Value ?? true, keepMachines = ModEntry.KeepMachines?.Value ?? false;
             foreach (GameItem item in inventory.childItems)
             {
                 GridShape shape = item.modifiedShape.Clone();
@@ -110,12 +112,12 @@ namespace SnugSort
                 if (rows.Length == 0) continue;   // takes no room
                 int left = shape.minX + dx - box.minX, top = shape.minY + dy - box.minY;
                 bool sound = Mark(rows, left, top, width, used);
-                if (!sound || keep.Contains(item) || IsFixed(item, inventory))
+                string[] types = Types(item);
+                if (!sound || keep.Contains(item) || IsFixed(item, inventory) || keepMachines && IsMachine(item, types))
                 {
                     Mark(rows, left, top, width, blocked);
                     continue;
                 }
-                string[] types = Types(item);
                 s.Movables.Add(new Movable
                 {
                     Item = item, Shape = shape,
@@ -133,6 +135,10 @@ namespace SnugSort
 
         private static bool IsFixed(GameItem item, GameGridInventory inventory) =>
             !ReferenceEquals(item.parentInventory, inventory) || !item.MayRemove() || (bool)Anchored.Invoke(null, new object[] { item })!;
+
+        /// <summary>Machines and what powers them: these work with their neighbours.</summary>
+        private static bool IsMachine(GameItem item, string[] types) =>
+            item.identifier == "powerblock" || types.Any(t => t == "MACHINE" || t == "MACHINERY" || t == "ENERGY_ARRAY");
 
         private static string[] Types(GameItem item)
         {

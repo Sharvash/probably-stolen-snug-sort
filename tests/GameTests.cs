@@ -70,6 +70,44 @@ static class GameTests
             Check(inv.childItems.All(i => i.modifiedShape.orientation == 0) && Sound(inv), "rotation can be turned off");
         }
         {
+            var inv = Box(); inv.childItems[3].itemTypes = new() { "TOOL", "MACHINE" }; inv.childItems[6].identifier = "powerblock";
+            string At(int i) => $"{inv.childItems[i].modifiedShape.minX},{inv.childItems[i].modifiedShape.minY}"; string a = At(3), b = At(6), before = State(inv);
+            ModEntry.KeepMachines!.Value = true; Sorter.Run(inv, PackMode.Compact); ModEntry.KeepMachines.Value = false;
+            Check(a == At(3) && b == At(6) && State(inv) != before && Sound(inv), "machines stay when the player wants it, the rest is sorted");
+            Sorter.Run(inv, PackMode.Compact); Check(a != At(3) || b != At(6), "machines move otherwise");
+        }
+        {
+            var mod = new ModEntry(); mod.OnEnable();
+            string Said(Action act) { Toast.Detach(); Toast.Attach(new ToastView()); act(); return Toast.Text; }
+            void Press() { UnityEngine.Input.Pressed = UnityEngine.KeyCode.K; Hotkey.Tick(); UnityEngine.Input.Pressed = UnityEngine.KeyCode.None; }
+            var inv = Box(); string before = State(inv); RenderHandler.UnderMouse = inv;
+            Press(); Check(State(inv) == before, "key: does nothing until the player picks one");
+            ModHelper.BindKey!(UnityEngine.KeyCode.K); mod.OnDisable(); mod.OnEnable();   // the choice has to survive a restart
+            void Quiet(string when, Action<bool> set) { set(true); string said = Said(Press); set(false); Check(State(inv) == before && said == "", "key: quiet " + when); }
+            Quiet("while typing", v => StoreUIManager.Typing = v); Quiet("while a key is being picked", v => KeyBindHelper.SuppressHotkeys = v);
+            Quiet("over the store's own windows", v => StoreUIManager.Instance.hoveringStoreUI = v); Quiet("in pin mode", v => ItemPinHelper.BlocksClicks = v);
+            Quiet("in the options", v => StoreUIManager.Instance.gameOptionUIManager!.IsOpen = v); Quiet("while an item is dragged", v => ItemMouseDragHandler.current.IsDraggingItem = v);
+            Quiet("while a tool is in hand", v => ItemSelectHandler.current.IsEquipped = v);
+            Quiet("in the pause menu", v => StoreUIManager.Instance.escapeUIManager!.menuPanel = new() { activeInHierarchy = v });
+            Check(Said(Press) == "" && State(inv) != before && Rows(inv) == 3 && Sound(inv), "key: sorts the container under the mouse, without a message");
+            Check(Said(Press) == "msg_tidy", "message: already tidy");
+            var other = Box(); before = State(other); RenderHandler.UnderMouse = other.childItems[2];
+            Press(); Check(State(other) != before, "key: over an item, sorts the container it lies in");
+            RenderHandler.UnderMouse = null; Check(Said(Press) == "msg_no_container", "message: no container under the mouse");
+            string Run(GameGridInventory i) => Said(() => Sorter.Run(i, PackMode.Compact));
+            Check(Run(new GameGridInventory { inventoryShape = Box().inventoryShape }) == "msg_nothing", "message: nothing to sort");
+            InventorySortHelper.Sortable = false; Check(Run(Box()) == "msg_not_sortable", "message: the game does not sort this one"); InventorySortHelper.Sortable = true;
+            var busy = Box(); before = State(busy); ModHelper.WhileSolving = () => ItemMouseDragHandler.current.IsDraggingItem = true;
+            Check(Run(busy) == "msg_changed" && State(busy) == before, "message: an item is picked up meanwhile, nothing moves"); ItemMouseDragHandler.current.IsDraggingItem = false;
+            var no = Box(); no.Rule = (_, _) => false; before = State(no); Run(no); Check(State(no) == before && Toast.Text != "", "message: the game refuses everything");
+            ModEntry.Messages!.Value = false; Check(Run(new GameGridInventory { inventoryShape = Box().inventoryShape }) == "", "messages can be turned off"); ModEntry.Messages.Value = true;
+            var view = new ToastView(); Toast.Attach(view); Toast.Show("hello"); var draw = HarmonyLib.AccessTools.Method(typeof(ToastView), "OnGUI");
+            draw.Invoke(view, null); bool drawn = UnityEngine.GUI.Drawn.Contains("hello") && view.enabled; UnityEngine.Time.unscaledTime += 10; draw.Invoke(view, null);
+            Check(drawn && !view.enabled, "message: drawn, then gone");
+            ModEntry.KeySort!.Value = ModEntry.KeySorts[1]; Check(ModEntry.KeyMode == PackMode.ByType, "key: by type when chosen"); ModEntry.KeySort.Value = "something old"; Check(ModEntry.KeyMode == PackMode.Compact, "key: an unknown saved value means compact");
+            mod.OnDisable(); Check(ModHelper.BindKey == null, "key: leaves the options with the mod");
+        }
+        {
             var inv = Box(); var menu = new ItemContextHandler(inv);
             OpenPatch.Postfix(menu, true); OpenPatch.Postfix(menu, true);
             var grid = (GridPixelElement)menu.Window.childElement!;
