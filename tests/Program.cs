@@ -164,6 +164,76 @@ foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}few items, {mode}, {boxes} boxes: left apart {apart}, moved again by a second sort {again}, invalid {invalid}");
 }
 
+// Items of the same name should lie the same way. In these containers there is always a layout where nearly all of them do.
+foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+{
+    int across = 0, before = 0, holes = 0, invalid = 0, items = 0;
+    for (int seed = 0; seed < 20; seed++)
+    {
+        var rnd = new Random(seed * 17 + 3);
+        var p = new PackProblem { Width = 17, Height = 10, Blocked = new ulong[10] };
+        var used = new bool[17, 10];
+        var list = new List<PackItem>();
+        for (int k = 0, left = 170; k < 4000 && left > 45; k++)
+        {
+            string size = new[] { "###", "##", "###/###", "#####", "##/#.", "##/##" }[rnd.Next(6)];
+            Pose[] poses = Poses(size, false);
+            int turn = rnd.Next(poses.Length); (poses[0], poses[turn]) = (poses[turn], poses[0]);
+            Pose q = poses[0];
+            int x = rnd.Next(18 - q.Width), y = rnd.Next(11 - q.Height);
+            bool Set(int c) => (q.Rows[c / q.Width] >> (c % q.Width) & 1) != 0;
+            var cells = Enumerable.Range(0, q.Width * q.Height).Where(Set).Select(c => (x: x + c % q.Width, y: y + c / q.Width)).ToArray();
+            if (cells.Any(c => used[c.x, c.y])) continue;
+            foreach (var c in cells) used[c.x, c.y] = true;
+            left -= q.Area;
+            list.Add(new PackItem { Id = size, Type = size, Poses = poses, Start = new Spot(0, x, y) });
+        }
+        p.Items = list.ToArray();
+        var r = Packer.Settle(p, mode, 1000);
+        if (!Valid(p, r.Spots)) { invalid++; continue; }
+        across += r.After.Across; before += r.Before.Across; holes += r.After.Stray; items += list.Count;
+    }
+    bool ok = invalid == 0 && holes == 0 && across * 20 <= items;
+    if (!ok) bad++;
+    Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}same way, {mode}, {items} items in 20 boxes: across {before} -> {across}, holes {holes}, invalid {invalid}");
+}
+
+// Sorting by type has to work after a compact sort too, although there are no holes left to fill.
+{
+    int stuck = 0, invalid = 0, compactBlocks = 0, typeBlocks = 0;
+    const int boxes = 12;
+    for (int seed = 0; seed < boxes; seed++)
+    {
+        var rnd = new Random(seed * 29 + 11);
+        int w = seed % 2 == 0 ? 24 : 30, h = seed % 2 == 0 ? 10 : 20;
+        var kinds = Enumerable.Range(0, 14).Select(k => (id: "id" + k, type: "ABCDEF"[k % 6].ToString(), size: new[] { "#", "##", "##/##", "###", "###/###", "####/####" }[rnd.Next(6)])).ToArray();
+        var used = new bool[w, h];
+        var list = new List<PackItem>();
+        for (int k = 0, left = w * h; k < 20000 && left > w * h / 4; k++)
+        {
+            var kind = kinds[rnd.Next(kinds.Length)];
+            Pose[] poses = Poses(kind.size, false);
+            int pw = poses[0].Width, ph = poses[0].Height, x = rnd.Next(w + 1 - pw), y = rnd.Next(h + 1 - ph);
+            if (Enumerable.Range(0, pw * ph).Any(c => used[x + c % pw, y + c / pw])) continue;
+            for (int c = 0; c < pw * ph; c++) used[x + c % pw, y + c / pw] = true;
+            left -= pw * ph;
+            list.Add(new PackItem { Id = kind.id, Type = kind.type, Poses = poses, Start = new Spot(0, x, y) });
+        }
+        var p = new PackProblem { Width = w, Height = h, Blocked = new ulong[h], Items = list.ToArray() };
+        var compact = Packer.Settle(p, PackMode.Compact, 1000);
+        var next = new PackProblem { Width = w, Height = h, Blocked = p.Blocked, Items = p.Items.Select((it, i) => {
+            var now = it.Poses[compact.Spots[i].Pose];
+            return new PackItem { Id = it.Id, Type = it.Type, Start = new Spot(0, compact.Spots[i].X, compact.Spots[i].Y), Poses = new[] { now }.Concat(it.Poses.Where(q => q != now)).ToArray() }; }).ToArray() };
+        var byType = Packer.Settle(next, PackMode.ByType, 1000);
+        if (!Valid(p, compact.Spots) || !Valid(next, byType.Spots)) { invalid++; continue; }
+        if (!byType.Improved) stuck++;
+        compactBlocks += byType.Before.TypeBlocks; typeBlocks += byType.After.TypeBlocks;
+    }
+    bool ok = invalid == 0 && stuck == 0 && typeBlocks * 4 <= compactBlocks * 3;
+    if (!ok) bad++;
+    Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}by type after compact, {boxes} boxes: type blocks {compactBlocks} -> {typeBlocks}, nothing moved {stuck}, invalid {invalid}");
+}
+
 // Sorting the same container again must find nothing to do: the first sort goes on until nothing gets better.
 foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     foreach (var (name, start) in new[] { ("real", RealBox.Load()), ("pinned", RealBox.LoadPinned()) })

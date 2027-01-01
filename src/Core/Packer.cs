@@ -93,11 +93,13 @@ namespace SnugSort.Core
         public int Rows, LargestFree, TypeBlocks, IdBlocks;
         /// <summary>Free cells outside the place kept for them (see Packer.Targets), and how many rows above the bottom they are.</summary>
         public int Stray, StrayRows;
+        /// <summary>Items that lie across to most others of their name.</summary>
+        public int Across;
         /// <summary>How much of the free space items of common sizes could use. Only set for the first and the final layout.</summary>
         public int Room;
         /// <summary>Cost guides the search, which may pass through layouts with holes. Rank picks the result: fewest holes first.</summary>
         public double Cost, Rank;
-        public override string ToString() => $"rows={Rows} holes={Stray} room={Room} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks}";
+        public override string ToString() => $"rows={Rows} holes={Stray} room={Room} largestFree={LargestFree} typeBlocks={TypeBlocks} idBlocks={IdBlocks} across={Across}";
     }
 
     internal static class Bits
@@ -198,6 +200,10 @@ namespace SnugSort.Core
         private readonly (int w, int h)[] _sizes;
         private readonly Groups _byType, _byId;
         private readonly int[] _kind;       // items of the same kind can stand in for each other
+        private readonly int[][] _turned;   // for each pose of an item the one a quarter turn further, -1 when it has none
+        private readonly int[] _lying, _standing;   // the placed items of each name that are wider than high, and higher than wide
+        private readonly bool _canTurn;
+        private bool _polish;       // start from a finished layout and only rearrange it
         private readonly ulong[] _left, _fill, _fits;
         private readonly Stack<Plan> _spare = new Stack<Plan>();
         private uint _seed = 2463534242;
@@ -265,8 +271,21 @@ namespace SnugSort.Core
                 .Concat(problem.Items.Select(i => (Math.Max(i.Poses[0].Width, i.Poses[0].Height), Math.Min(i.Poses[0].Width, i.Poses[0].Height)))).Distinct().ToArray();
             _byType = new Groups(_type, types, _h); _byId = new Groups(_id, ids, _h);
             _left = new ulong[_h]; _fill = new ulong[_h]; _fits = new ulong[_h];
+            _lying = new int[ids]; _standing = new int[ids];
+            _turned = problem.Items.Select(i => i.Poses.Select(p => { ulong[] t = QuarterTurn(p); return Array.FindIndex(i.Poses, o => o.Rows.SequenceEqual(t)); }).ToArray()).ToArray();
+            _canTurn = problem.Items.Any(i => i.Poses.Length > 1);
             _kind = new int[_n];
             for (int i = 0; i < _n; i++) { int k = 0; while (!Alike(k, i)) k++; _kind[i] = k; }
+        }
+
+        private static ulong[] QuarterTurn(Pose p)
+        {
+            if (p.Height > MaxWidth) return Array.Empty<ulong>();   // would not fit into a row
+            var rows = new ulong[p.Width];
+            for (int y = 0; y < p.Height; y++)
+                for (int x = 0; x < p.Width; x++)
+                    if ((p.Rows[y] >> x & 1) != 0) rows[x] |= 1UL << (p.Height - 1 - y);
+            return rows;
         }
 
         private bool Alike(int a, int b)
@@ -311,7 +330,8 @@ namespace SnugSort.Core
 
         /// <summary>
         /// Solves again from each result until nothing gets better or the time is up. Otherwise the player's next sort of the
-        /// same container would do that and move everything once more. A layout that is not clearly better is not worth moving for.
+        /// same container would do that and move everything once more. Only the first time searches from scratch, the others
+        /// rearrange what is there. A layout that is not clearly better is not worth moving for.
         /// </summary>
         public static PackResult Settle(PackProblem problem, PackMode mode, int budgetMs, Func<bool>? cancelled = null)
         {
@@ -331,12 +351,14 @@ namespace SnugSort.Core
                     Width = problem.Width, Height = problem.Height, Blocked = problem.Blocked,
                     Items = current,
                 };
-                result = new Packer(next, mode).Solve(left, cancelled: cancelled);
+                result = new Packer(next, mode) { _polish = true }.Solve(left, cancelled: cancelled);
                 tries += result.Tries;
             }
             Stats after = result.After;
-            bool better = after.Stray < before.Stray || after.Room > before.Room || after.Rows < before.Rows || after.IdBlocks < before.IdBlocks ||
-                (mode == PackMode.ByType && after.TypeBlocks < before.TypeBlocks);
+            // In a large container there is always some small thing left to gain, and everything would move for it. The limit must
+            // stay low all the same: sorting by type after a compact sort often gains little else than a few groups.
+            int gain = before.IdBlocks - after.IdBlocks + before.Across - after.Across + (mode == PackMode.ByType ? 2 * (before.TypeBlocks - after.TypeBlocks) : 0);
+            bool better = after.Stray < before.Stray || after.Room > before.Room || after.Rows < before.Rows || gain >= Math.Min(3, Math.Max(1, problem.Items.Length / 15));
             if (!improved || !better)
                 return new PackResult { Spots = problem.Items.Select(i => i.Start).ToArray(), Before = before, After = before, Tries = tries };
             // The poses were put in another order on the way: back to the caller's.
@@ -390,7 +412,7 @@ namespace SnugSort.Core
             Aim(best.Target);
             _roomFloor = best.Reached && best.Spare == 0 ? 0 : Room(result.Spots);
             if (best.Best == null) { best.Current = null; best.CurrentCost = double.MaxValue; }
-            Search(best, clock, clock.Elapsed.TotalMilliseconds + (budgetMs - clock.Elapsed.TotalMilliseconds) / 2, 4, maxTries, false, cancelled);
+            if (!_polish) Search(best, clock, clock.Elapsed.TotalMilliseconds + (budgetMs - clock.Elapsed.TotalMilliseconds) / 2, 2, maxTries, false, cancelled);
             if (_n > 1 && !Stop()) Gather(result, clock, budgetMs, cancelled);
             _roomFloor = 0;
             result.Tries += tries;
@@ -524,8 +546,8 @@ namespace SnugSort.Core
         }
 
         /// <summary>
-        /// Brings alike items together in a finished layout. Only swaps equal areas: two items with the same cells, or two
-        /// rectangles that no item sticks out of. So the layout stays as tight as it was.
+        /// Brings alike items together in a finished layout and turns them the same way. Only swaps equal areas: two items with
+        /// the same cells, or two rectangles that no item sticks out of, turned or not. So the layout stays as tight as it was.
         /// </summary>
         private void Gather(PackResult result, Stopwatch clock, int budgetMs, Func<bool>? cancelled)
         {
@@ -533,7 +555,7 @@ namespace SnugSort.Core
             var owner = new int[_h, _w];
             var moved = new List<(int item, Spot old)>();
             double cost = result.After.Rank, from = clock.Elapsed.TotalMilliseconds, heat = 0;
-            int limit = 4000 + 1000 * _n;
+            int limit = 2000 + 500 * _n;
             Measure(now);
             FillOwners(owner, now);
             for (int tries = 0; tries < limit; tries++)
@@ -542,10 +564,11 @@ namespace SnugSort.Core
                 {
                     double time = clock.Elapsed.TotalMilliseconds;
                     if (time >= budgetMs || (cancelled != null && cancelled())) return;
-                    heat = 5 * Math.Pow(0.01, Math.Max((time - from) / Math.Max(1, budgetMs - from), tries / (double)limit));
+                    heat = 0.7 * Math.Pow(0.01, Math.Max((time - from) / Math.Max(1, budgetMs - from), tries / (double)limit));
                 }
                 moved.Clear();
-                if (!(Next(100) < 40 ? SwapItems(now, moved) : SwapAreas(now, owner, moved))) continue;
+                int move = Next(100);
+                if (!(move < 25 ? SwapItems(now, moved) : move < 85 || !_canTurn ? SwapAreas(now, owner, moved) : TurnAreas(now, owner, moved))) continue;
                 foreach (var (item, old) in moved) Lift(item, old);
                 foreach (var (item, _) in moved) Put(item, now[item]);
                 Stats s = RateMoved(now, moved);
@@ -636,6 +659,51 @@ namespace SnugSort.Core
             return false;
         }
 
+        /// <summary>Turns a square area with everything in it, or swaps two areas and turns both.</summary>
+        private bool TurnAreas(Spot[] now, int[,] owner, List<(int item, Spot old)> moved)
+        {
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                int a = Next(_n);
+                if (_p.Items[a].Poses.Length < 2) continue;
+                Pose pose = _p.Items[a].Poses[now[a].Pose];
+                bool square = Next(2) == 0;
+                int w = pose.Width + (Next(2) == 0 ? 0 : Next(5)), h = pose.Height + (Next(2) == 0 ? 0 : Next(4));
+                if (square) w = h = Math.Max(pose.Width, pose.Height) + (Next(3) == 0 ? Next(4) : 0);
+                if (w > _w || h > _h || h > _w || w > _h) continue;
+                int x1 = now[a].X, y1 = now[a].Y, x2, y2;
+                if (square)
+                {
+                    x1 -= Next(w - pose.Width + 1); y1 -= Next(h - pose.Height + 1);
+                    if (x1 < 0 || y1 < 0) continue;
+                    x2 = x1; y2 = y1;
+                }
+                else
+                {
+                    x2 = Next(_w - h + 1); y2 = Next(_h - w + 1);
+                    if (x1 < x2 + h && x2 < x1 + w && y1 < y2 + w && y2 < y1 + h) continue;   // they overlap
+                }
+                if (!Whole(owner, x1, y1, w, h) || (!square && !Whole(owner, x2, y2, h, w))) continue;
+                if (Take(now, owner, x1, y1, w, h, moved) && (square || Take(now, owner, x2, y2, h, w, moved)))
+                {
+                    bool can = true;
+                    foreach (var (item, old) in moved) can &= _turned[item][old.Pose] >= 0;
+                    if (can)
+                    {
+                        foreach (var (item, old) in moved)
+                        {
+                            bool inFirst = square || (old.X >= x1 && old.X < x1 + w && old.Y >= y1 && old.Y < y1 + h);
+                            int tall = _p.Items[item].Poses[old.Pose].Height, pose2 = _turned[item][old.Pose];
+                            now[item] = inFirst ? new Spot(pose2, x2 + h - (old.Y - y1) - tall, y2 + old.X - x1) : new Spot(pose2, x1 + w - (old.Y - y2) - tall, y1 + old.X - x2);
+                        }
+                        return true;
+                    }
+                }
+                moved.Clear();
+            }
+            return false;
+        }
+
         /// <summary>True when the rectangle is inside the container and no item crosses its border.</summary>
         private bool Whole(int[,] owner, int x, int y, int w, int h)
         {
@@ -700,12 +768,12 @@ namespace SnugSort.Core
                 }
 
             // Several passes, each cooling down from the best plan known so far. Small containers run out of tries, big ones of time.
-            int perPass = Math.Min(maxTries / passes, 1500 + 500 * _n);
-            double hot = _mode == PackMode.Compact ? 10 : 14, begin = clock.Elapsed.TotalMilliseconds;
+            int perPass = Math.Min(maxTries / passes, 750 + 250 * _n);
+            double hot = _mode == PackMode.Compact ? 1.5 : 2.5, begin = clock.Elapsed.TotalMilliseconds;
             for (int pass = 0; pass < passes; pass++)
             {
                 if (a.Best != null) { a.Current = Copy(a.Best); a.CurrentCost = result.After.Cost; }
-                double from = clock.Elapsed.TotalMilliseconds, to = begin + (until - begin) * (pass + 1) / passes, heat = hot, rank = result.After.Rank;
+                double from = clock.Elapsed.TotalMilliseconds, to = begin + (until - begin) * (pass + 1) / passes, heat = hot;
                 for (int tries = 0; tries < perPass; tries++)
                 {
                     if ((tries & 15) == 0)
@@ -721,7 +789,6 @@ namespace SnugSort.Core
                     if (s.Cost <= a.CurrentCost || NextDouble() < Math.Exp((a.CurrentCost - s.Cost) / heat)) { Drop(a.Current, a.Best); a.Current = next; a.CurrentCost = s.Cost; }
                     else Drop(next, a.Best);
                 }
-                if (pass > 0 && rank - result.After.Rank < 0.5) return;   // a whole pass for nothing: more time would not help
             }
         }
 
@@ -799,13 +866,21 @@ namespace SnugSort.Core
             // The cells beyond the right edge count as taken.
             for (int y = 0; y < _h; y++) { _solid[y] = _p.Blocked[y] | ~_full; _occ[y] = _solid[y] | _target[y]; }
             _byType.Clear(); _byId.Clear();
+            Array.Clear(_lying, 0, _lying.Length); Array.Clear(_standing, 0, _standing.Length);
+        }
+
+        private void CountWay(int item, int pose, int by)
+        {
+            Pose[] poses = _p.Items[item].Poses;
+            if (poses.Length < 2 || poses[pose].Width == poses[pose].Height) return;
+            if (poses[pose].Width > poses[pose].Height) _lying[_id[item]] += by; else _standing[_id[item]] += by;
         }
 
         private void Put(int item, Spot spot)
         {
             Pose pose = _p.Items[item].Poses[spot.Pose];
             int type = _type[item], id = _id[item], t = type * _h + spot.Y, d = id * _h + spot.Y;
-            _byType.Placed[type]++; _byId.Placed[id]++;
+            _byType.Placed[type]++; _byId.Placed[id]++; CountWay(item, spot.Pose, 1);
             for (int r = 0; r < pose.Height; r++)
             {
                 ulong m = pose.Rows[r] << spot.X;
@@ -818,7 +893,7 @@ namespace SnugSort.Core
         {
             Pose pose = _p.Items[item].Poses[spot.Pose];
             int type = _type[item], id = _id[item], t = type * _h + spot.Y, d = id * _h + spot.Y;
-            _byType.Placed[type]--; _byId.Placed[id]--;
+            _byType.Placed[type]--; _byId.Placed[id]--; CountWay(item, spot.Pose, -1);
             for (int r = 0; r < pose.Height; r++)
             {
                 ulong m = ~(pose.Rows[r] << spot.X);
@@ -877,11 +952,16 @@ namespace SnugSort.Core
                     Pose pose = poses[k];
                     if (pose.Width > _w) continue;
                     int height = pose.Height, known = 0;
-                    double bonus = pose.RimCells * most;
+                    double bonus = pose.RimCells * most, across = 0;
+                    if (poses.Length > 1 && pose.Width != pose.Height)
+                    {
+                        int same = _lying[_id[item]], other = _standing[_id[item]];
+                        if (pose.Width > pose.Height ? other > same : same > other) across = 1;
+                    }
                     ulong columns = Bits.Low(_w - pose.Width + 1);
                     for (int y = 0; y + height <= _h; y++)
                     {
-                        double basic = (y + height) * 2.0 + y * 0.5;
+                        double basic = (y + height) * 2.0 + y * 0.5 + across;
                         if (basic - bonus >= bestCost + margin) break;
                         ulong free = columns;
                         if (pose.IsRectangle)
@@ -987,7 +1067,8 @@ namespace SnugSort.Core
             s.Cost += _mode == PackMode.Compact
                 ? s.IdBlocks * 0.6 - idPairs * 0.05
                 : s.TypeBlocks * 6.0 + s.IdBlocks * 1.5 - typePairs * 0.1 - idPairs * 0.1;
-            s.Cost += missing * 1000.0;
+            for (int d = 0; d < _lying.Length; d++) s.Across += Math.Min(_lying[d], _standing[d]);
+            s.Cost += s.Across * (_mode == PackMode.Compact ? 1.0 : 2.0) + missing * 1000.0;
             s.Rank = s.Cost + s.Stray * 1000.0;
             return s;
         }
