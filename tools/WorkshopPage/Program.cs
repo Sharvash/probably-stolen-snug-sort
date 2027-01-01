@@ -7,6 +7,7 @@ using Steamworks;
 
 const uint AppId = 4348910;
 const string GifStem = "in-game";
+const string Offline = "The Steam client has no connection to Steam. Restart it and check that it is not in offline mode.";
 const int MaxBytes = 7999;            // Steam's limit for a description, in UTF-8
 const int MaxTitleBytes = 128;        // and for a title
 const int MaxImageBytes = 1 << 20;    // and for an image
@@ -37,29 +38,53 @@ if (gif.Length == 0 || gif.Length >= MaxImageBytes) return Fail($"{GifStem}.gif 
 // The name on the page tells the content, so a changed GIF is noticed without downloading the old one.
 string gifName = $"{GifStem}-{Convert.ToHexString(SHA256.HashData(gif))[..8].ToLowerInvariant()}";
 
+bool lost = false;   // the last attempt failed because the client was not connected or not signed in
 Environment.SetEnvironmentVariable("SteamAppId", AppId.ToString());   // SteamAPI.Init reads it when Steam did not start the program
 if (!SteamAPI.Init()) return Fail("No connection to Steam. Start the Steam client and sign in as the owner of the mod.");
 try
 {
+    if (!Online()) return Fail(Offline);
     foreach (var (language, title, text) in texts)
-    {
-        if (OnPage(language) is [var oldTitle, var description] && oldTitle == title && Clean(description) == text) { Console.WriteLine($"{language}: already up to date"); continue; }
-        UGCUpdateHandle_t update = SteamUGC.StartItemUpdate(new AppId_t(AppId), item);
-        if (!SteamUGC.SetItemUpdateLanguage(update, language) || !SteamUGC.SetItemTitle(update, title) || !SteamUGC.SetItemDescription(update, text))
-            return Fail($"{language}: Steam did not take the text.");
-        if (Submit(update) is string why) return Fail($"{language}: not uploaded, Steam says: {why}");
-        Console.WriteLine($"{language}: uploaded");
-    }
-    return UpdateGif();
+        if (Retry(language, () => UpdateText(language, title, text)) is string why) return Fail($"{language}: {why}");
+    if (Retry("GIF", UpdateGif) is string whyGif) return Fail($"GIF: {whyGif}");
+    return 0;
 }
 finally { SteamAPI.Shutdown(); }
 
-int UpdateGif()
+// Each attempt looks at the page again: an update may have arrived although the answer was lost. Null when it went well.
+string? Retry(string what, Func<string?> attempt)
+{
+    for (int tries = 1; ; tries++)
+    {
+        lost = false;
+        string? why = attempt();
+        if (why == null || !lost) return why;
+        if (tries == 5) return why + " Restart the Steam client.";
+        Console.WriteLine($"{what}: the Steam client lost its connection, trying again");
+        Thread.Sleep(3000);
+        if (!Online()) return Offline;
+    }
+}
+
+string? UpdateText(string language, string title, string text)
+{
+    string[]? page = OnPage(language);
+    if (page == null && lost) return "not uploaded, the page could not be read.";
+    if (page is [var oldTitle, var description] && oldTitle == title && Clean(description) == text) { Console.WriteLine($"{language}: already up to date"); return null; }
+    UGCUpdateHandle_t update = SteamUGC.StartItemUpdate(new AppId_t(AppId), item);
+    if (!SteamUGC.SetItemUpdateLanguage(update, language) || !SteamUGC.SetItemTitle(update, title) || !SteamUGC.SetItemDescription(update, text))
+        return "Steam did not take the text.";
+    if (Submit(update) is string why) return $"not uploaded, Steam says: {why}.";
+    Console.WriteLine($"{language}: uploaded");
+    return null;
+}
+
+string? UpdateGif()
 {
     // Without knowing what is there, every run would add one more copy.
-    if (Images() is not { } images) return Fail("GIF: not uploaded, Steam does not tell which images the page has.");
-    if (images.Any(name => name != null && name.Contains(gifName))) { Console.WriteLine("GIF: already up to date"); return 0; }
-    if (images.Contains("")) return Fail($"GIF: not uploaded, Steam does not tell the names of the images. If {GifStem}.gif is missing on the page, add it by hand.");
+    if (Images() is not { } images) return "not uploaded, Steam does not tell which images the page has.";
+    if (images.Any(name => name != null && name.Contains(gifName))) { Console.WriteLine("GIF: already up to date"); return null; }
+    if (images.Contains("")) return $"not uploaded, Steam does not tell the names of the images. If {GifStem}.gif is missing on the page, add it by hand.";
 
     DirectoryInfo folder = Directory.CreateTempSubdirectory("snug-sort-");
     try
@@ -70,13 +95,24 @@ int UpdateGif()
         // Older versions of the GIF go, also one added by hand. The last one first, so that the other numbers stay right.
         for (int i = images.Count - 1; i >= 0; i--)
             if (images[i] is string name && (name.Contains(GifStem + "-") || name.EndsWith(GifStem + ".gif")) && !SteamUGC.RemoveItemPreview(update, (uint)i))
-                return Fail("GIF: Steam did not remove the old one.");
-        if (!SteamUGC.AddItemPreviewFile(update, file, EItemPreviewType.k_EItemPreviewType_Image)) return Fail("GIF: Steam did not take the file.");
-        if (Submit(update) is string why) return Fail($"GIF: not uploaded, Steam says: {why}");
+                return "Steam did not remove the old one.";
+        if (!SteamUGC.AddItemPreviewFile(update, file, EItemPreviewType.k_EItemPreviewType_Image)) return "Steam did not take the file.";
+        if (Submit(update) is string why) return $"not uploaded, Steam says: {why}.";
         Console.WriteLine("GIF: uploaded");
-        return 0;
+        return null;
     }
     finally { folder.Delete(true); }
+}
+
+// steamcmd has just signed in with the same account, and the client may lose its own connection for a moment.
+static bool Online()
+{
+    for (DateTime until = DateTime.UtcNow.AddMinutes(1); DateTime.UtcNow < until; Thread.Sleep(200))
+    {
+        SteamAPI.RunCallbacks();
+        if (SteamUser.BLoggedOn()) return true;
+    }
+    return false;
 }
 
 static int Fail(string why) { Console.Error.WriteLine(why); return 1; }
@@ -84,11 +120,14 @@ static int Fail(string why) { Console.Error.WriteLine(why); return 1; }
 static string Clean(string text) => text.Replace("\r\n", "\n").Trim();
 
 // Null when it went well, otherwise what Steam says.
-static string? Submit(UGCUpdateHandle_t update)
+string? Submit(UGCUpdateHandle_t update)
 {
     var result = Wait<SubmitItemUpdateResult_t>(SteamUGC.SubmitItemUpdate(update, null));   // null: no entry in the change notes
+    lost |= IsLost(result?.m_eResult);
     return result?.m_eResult == EResult.k_EResultOK ? null : result?.m_eResult.ToString() ?? "no answer";
 }
+
+static bool IsLost(EResult? result) => result is EResult.k_EResultNoConnection or EResult.k_EResultNotLoggedOn;
 
 // The title and the description the page has now; null when Steam does not tell, and then the text is uploaded.
 string[]? OnPage(string language) => Ask(
@@ -118,6 +157,7 @@ T? Ask<T>(Action<UGCQueryHandle_t> prepare, Func<UGCQueryHandle_t, SteamUGCDetai
         prepare(query);
         SteamUGC.SetAllowCachedResponse(query, 0);
         var done = Wait<SteamUGCQueryCompleted_t>(SteamUGC.SendQueryUGCRequest(query));
+        lost |= IsLost(done?.m_eResult);
         if (done?.m_eResult != EResult.k_EResultOK || !SteamUGC.GetQueryUGCResult(query, 0, out SteamUGCDetails_t details) || details.m_eResult != EResult.k_EResultOK) return null;
         return read(query, details);
     }
