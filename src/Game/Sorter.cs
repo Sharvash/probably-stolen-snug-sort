@@ -173,21 +173,24 @@ namespace SnugSort
         private static readonly string[] MachineTags =
         {
             "MATERIAL_COMPACTOR_TOOL_TAG", "STANDARD_MACHINE_TAG", "MACHINE_RECHARGABLE_TAG", "machinery", "machinery_drawn_power",
-            "BROKEN_MACHINE_TAG", "RUINED_MACHINE_V2_TAG",
         };
+        // These do not work, so they have no use for their neighbours, whatever their type says.
+        private static readonly string[] WreckTags = { "BROKEN_MACHINE_TAG", "RUINED_MACHINE_V2_TAG" };
         // Devices whose type or tag is not known for certain.
         private static readonly HashSet<string> MachineIds = new HashSet<string>
         {
             "powerblock", "scrap_compactor", "parts_organizer", "wire_spooler", "ammo_press", "animal_cage", "auto_butcher", "blender",
-            "bottle_printer", "box_dispenser", "chem_finisher", "current_converter", "deconstructor", "evaporator", "gutterflow_press",
+            "bottle_printer", "box_dispenser", "chem_finisher", "deconstructor", "evaporator", "gutterflow_press",
             "heating_plate", "hydroponic", "intake_hopper", "outlet_hopper", "makeshift_reactor", "mirage_generator", "module_programmer",
             "module_programmer_hypertech", "plant_analyser",
             "plant_dna_manipulator", "printer", "ras", "ras_water_tank", "recycler", "repackager", "spectral_analyser", "storage_coordinator",
             "vacuum_robot", "vending_fountain", "vending_fountain_core", "vending_machine", "vending_machine_core", "water_tank",
         };
 
+        // The Current Converter goes into a machine in place of a battery: where it lies in a container does not matter.
         private static bool IsMachine(GameItem item, string[] types) =>
-            types.Any(t => t == "MACHINE" || t == "MACHINERY" || t == "ENERGY_ARRAY") || MachineIds.Contains(item.identifier) || MachineTags.Any(tag => item.IsTag(tag));
+            item.identifier != "current_converter" && !WreckTags.Any(tag => item.IsTag(tag)) &&
+            (types.Any(t => t == "MACHINE" || t == "MACHINERY" || t == "ENERGY_ARRAY") || MachineIds.Contains(item.identifier) || MachineTags.Any(tag => item.IsTag(tag)));
 
         private static string[] Types(GameItem item)
         {

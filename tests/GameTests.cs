@@ -79,6 +79,18 @@ static class GameTests
             ModEntry.KeepMachines.Value = true; Sorter.Run(inv, PackMode.Compact); ModEntry.KeepMachines.Value = false;
             Check(a == At(3) && b == At(6) && Sound(inv) && ModLog.Lines.Any(l => l.Contains("Not seen as machines") && !l.Contains("wire_spooler")), "machines without the type MACHINE stay too, the log names the rest");
         }
+        {   // the counter with nothing but ruined machines and a Current Converter on it
+            foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+            {
+                var inv = new GameGridInventory { inventoryShape = new GridShape { box = true, minX = 3, minY = 5, w = 18, h = 4 } };
+                void Put(string id, string tag, int x, int y) => inv.childItems.Add(new GameItem { identifier = id, itemTypes = { "MACHINE" }, Tags = { tag }, modifiedShape = Shape("###/###", x + 3, y + 5), parentInventory = inv });
+                Put("ruined_machine_small", "RUINED_MACHINE_V2_TAG", 0, 2); Put("ruined_machine_small", "RUINED_MACHINE_V2_TAG", 8, 0);
+                Put("furnace", "BROKEN_MACHINE_TAG", 12, 1); Put("current_converter", "machinery", 15, 2); string before = State(inv);
+                int had = ModLog.Lines.Count; ModEntry.KeepMachines!.Value = true; Sorter.Run(inv, mode); ModEntry.KeepMachines.Value = false;
+                string log = string.Join(" ", ModLog.Lines.Skip(had).Where(l => l.Contains("Not seen as machines")));
+                Check(State(inv) != before && Sound(inv) && new[] { "ruined_machine_small", "furnace", "current_converter" }.All(log.Contains), $"{mode}: ruined and broken machines and the Current Converter move even when machines stay");
+            }
+        }
         {
             var inv = Box(); int searches = 0; void Sort(PackMode m) { ModHelper.WhileSolving = () => searches++; Sorter.Run(inv, m); ModHelper.WhileSolving = null; }
             Sort(PackMode.ByType); string first = State(inv); Sort(PackMode.ByType); Sort(PackMode.ByType);
