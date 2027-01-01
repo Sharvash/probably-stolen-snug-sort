@@ -1,16 +1,16 @@
-0.5.0
+0.5.1
 
-- A key that sorts the container under the mouse. Set it in the game's options, under key binds; it is not set at first.
-- New setting "Do not move machines" (off by default): machines and power blocks stay, the rest is sorted around them.
-- A short message when a sort moves nothing, with the reason. It can be turned off.
-- One sort is enough: sorting the same container again no longer moves items around.
+- Faster sorting, above all in small and medium containers.
+- Identical items lie the same way where possible.
+- A few items in a large container are always gathered at the top.
+- "Do not move machines" no longer holds ruined and broken machines or the Current Converter in place.
 
-- Клавиша, которая сортирует контейнер под мышью. Назначается в настройках игры, в разделе с клавишами; сначала не назначена.
-- Новая настройка «Не двигать машины» (по умолчанию выключена): машины и блоки питания остаются на месте, остальное укладывается вокруг них.
-- Короткое сообщение с причиной, если сортировка ничего не переместила. Его можно отключить.
-- Достаточно одной сортировки: повторная больше не перекладывает вещи в том же контейнере.
+- Сортировка стала быстрее, особенно в небольших и средних контейнерах.
+- Одинаковые предметы по возможности лежат в одну сторону.
+- Если в большом контейнере мало вещей, они всегда собираются вверху.
+- Настройка «Не двигать машины» больше не удерживает сломанные приборы и преобразователь тока.
 
-- 新增快捷键：整理鼠标所指的容器。请在游戏选项的按键绑定中设置，默认未设置。
-- 新增设置“不移动机器”（默认关闭）：机器和电源块留在原位，其余物品围绕它们整理。
-- 整理后没有移动任何物品时，会用一行文字说明原因，可以关闭。
-- 整理一次即可：再次整理同一个容器时，不会再挪动物品。
+- 整理速度更快，中小型容器尤其明显。
+- 相同的物品会尽量朝同一方向摆放。
+- 大容器里只有少量物品时，总会集中到上方。
+- “不移动机器”不再固定报废或损坏的机器以及电流转换器。
