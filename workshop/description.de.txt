@@ -1,0 +1,36 @@
+[b]Mehr freier Platz im selben Behälter, ohne Schummeln.[/b]
+
+Ergänzt das Sortiermenü des Spiels um zwei Einträge (Rechtsklick auf ein leeres Feld eines Behälters):
+[list]
+[*][b]Top · Compact[/b]: packt ohne Lücken und sammelt die freien Felder unten rechts, möglichst als Block, damit mehr hineinpasst.
+[*][b]Top · Compact by Type[/b]: Waffen zu Waffen, Essen zu Essen, und trotzdem kompakt.
+[/list]
+Gleiche Gegenstände liegen möglichst beieinander. Die neuen Einträge sind türkis, damit man sie von denen des Spiels unterscheiden kann.
+
+Oder zeige mit der Maus auf einen Behälter und drücke die [b]Sortiertaste[/b]: Du legst sie in den Optionen des Spiels bei der Tastenbelegung fest.
+
+[h2]Kein Schummeln[/h2]
+Die Mod verschiebt und dreht nur Gegenstände und verlangt keine Berechtigungen.
+[list]
+[*]Angeheftete Gegenstände bleiben, wo sie sind. Sind sie unten rechts im Weg, können die freien Felder auch zwischen ihnen gesammelt werden.
+[*]Das Rückgängigmachen der Sortierung im Spiel funktioniert auch für diese Einträge.
+[*]Lehnt das Spiel den neuen Platz eines Gegenstands ab, bleibt er liegen. Bei einem Fehler wird die alte Anordnung wiederhergestellt.
+[/list]
+
+[h2]Einstellungen[/h2]
+Zahnradsymbol im Mod-Menü: Sortierqualität (Fast, Normal, Best), ob Gegenstände gedreht und ob Maschinen verschoben werden dürfen, was die Sortiertaste tut, und Meldungen.
+
+[h2]Gut zu wissen[/h2]
+[list]
+[*]Die Texte der Mod im Spiel gibt es noch nicht auf Deutsch, sie erscheinen auf Englisch.
+[*]Die Mod weiß nicht, welche Maschinen ihre Nachbarn brauchen. Hefte sie an oder schalte „Do not move machines“ (Maschinen nicht verschieben) ein.
+[*]Bei manchen Formen und angehefteten Gegenständen geht es nicht ohne Lücken. Dann lässt die Mod so wenige, wie sie finden kann.
+[*]Nicht zusammen mit anderen Sortier-Mods getestet.
+[/list]
+
+[h2]Rückmeldungen[/h2]
+Vorschläge und Rückmeldungen sind in den Kommentaren willkommen. Wenn dir Fehler in dieser Übersetzung auffallen, sag Bescheid.
+Der Quellcode dieser Mod liegt auf [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHub[/url].
+
+[h2]Danksagung[/h2]
+Die Art, wie die Mod mit Menü und Inventar des Spiels arbeitet, folgt [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]Quellcode[/url], MIT-Lizenz, liegt im Mod-Ordner bei). Der Packalgorithmus ist eine eigene Entwicklung.

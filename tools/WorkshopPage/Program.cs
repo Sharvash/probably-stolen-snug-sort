@@ -17,6 +17,12 @@ var pages = new[]
     ("english", "Snug Sort: Compact Inventory Sort", "description.txt"),
     ("russian", "Snug Sort: компактная сортировка инвентаря", "description.ru.txt"),
     ("schinese", "Snug Sort：紧凑整理背包与仓库", "description.zh.txt"),
+    ("brazilian", "Snug Sort: organizar o inventário de forma compacta", "description.pt-br.txt"),
+    ("spanish", "Snug Sort: ordenar el inventario de forma compacta", "description.es.txt"),
+    ("italian", "Snug Sort: ordina l'inventario in modo compatto", "description.it.txt"),
+    ("polish", "Snug Sort: kompaktowe sortowanie ekwipunku", "description.pl.txt"),
+    ("german", "Snug Sort: Inventar kompakt sortieren", "description.de.txt"),
+    ("koreana", "Snug Sort: 빈틈없는 인벤토리 정렬", "description.ko.txt"),
 };
 
 if (args.Length != 1) return Fail("Usage: WorkshopPage <workshop folder>");

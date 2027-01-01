@@ -1,0 +1,36 @@
+[b]Più spazio libero nello stesso contenitore, senza trucchi.[/b]
+
+Aggiunge due voci al menu di ordinamento del gioco (clic destro su una cella vuota di un contenitore):
+[list]
+[*][b]Top · Compact[/b]: dispone gli oggetti senza lasciare buchi e raccoglie le celle libere in basso a destra, in un unico blocco se possibile, per farci stare più oggetti.
+[*][b]Top · Compact by Type[/b]: armi con armi, cibo con cibo, sempre in modo compatto.
+[/list]
+Gli oggetti identici restano vicini quando possibile. Le nuove voci sono turchesi, per distinguerle da quelle del gioco.
+
+Oppure punta un contenitore e premi il [b]tasto per ordinare[/b]: si imposta nelle opzioni del gioco, nella sezione dei tasti.
+
+[h2]Senza trucchi[/h2]
+La mod sposta e ruota soltanto gli oggetti e non chiede alcun permesso.
+[list]
+[*]Gli oggetti fissati restano dove sono. Se sono d'intralcio in basso a destra, le celle libere possono essere raccolte tra di essi.
+[*]La funzione del gioco per annullare l'ordinamento vale anche per queste voci.
+[*]Se il gioco rifiuta la nuova posizione di un oggetto, questo resta dov'era. In caso di errore viene ripristinata la disposizione precedente.
+[/list]
+
+[h2]Impostazioni[/h2]
+Icona dell'ingranaggio nel menu delle mod: qualità dell'ordinamento (Fast, Normal, Best), se gli oggetti possono essere ruotati, se le macchine possono essere spostate, che cosa fa il tasto, e messaggi.
+
+[h2]Buono a sapersi[/h2]
+[list]
+[*]I testi della mod nel gioco non sono ancora in italiano e compaiono in inglese.
+[*]La mod non sa quali macchine hanno bisogno di quelle vicine. Fissale oppure attiva "Do not move machines" (non spostare le macchine).
+[*]Con alcune forme e con oggetti fissati è impossibile non lasciare buchi. In tal caso la mod ne lascia il meno possibile.
+[*]Non è stata provata insieme ad altre mod di ordinamento.
+[/list]
+
+[h2]Commenti[/h2]
+Suggerimenti e opinioni sono benvenuti nei commenti. Se trovi errori in questa traduzione, segnalali.
+Il codice sorgente di questa mod è su [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHub[/url].
+
+[h2]Riconoscimenti[/h2]
+Il modo in cui la mod lavora con il menu e l'inventario del gioco segue [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]codice sorgente[/url], licenza MIT, inclusa nella cartella della mod). L'algoritmo di disposizione è originale.

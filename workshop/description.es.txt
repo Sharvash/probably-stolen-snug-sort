@@ -1,0 +1,36 @@
+[b]Más espacio libre en el mismo contenedor, sin trampas.[/b]
+
+Añade dos opciones al menú de ordenación del propio juego (clic derecho en una casilla vacía de un contenedor):
+[list]
+[*][b]Top · Compact[/b]: coloca los objetos sin dejar huecos y reúne las casillas libres abajo a la derecha, en un bloque si es posible, para que quepan más objetos.
+[*][b]Top · Compact by Type[/b]: armas con armas, comida con comida, y también de forma compacta.
+[/list]
+Los objetos idénticos quedan juntos siempre que es posible. Las nuevas opciones son de color turquesa para distinguirlas de las del juego.
+
+También puedes apuntar a un contenedor y pulsar la [b]tecla de ordenar[/b]: asígnala en las opciones del juego, en la sección de teclas.
+
+[h2]Sin trampas[/h2]
+El mod solo mueve y gira objetos, y no pide ningún permiso.
+[list]
+[*]Los objetos fijados se quedan donde están. Si estorban abajo a la derecha, las casillas libres pueden reunirse entre ellos.
+[*]La función del juego para deshacer la ordenación también sirve para estas opciones.
+[*]Si el juego rechaza el nuevo lugar de un objeto, este se queda donde estaba. Ante cualquier error se recupera la disposición anterior.
+[/list]
+
+[h2]Ajustes[/h2]
+Icono de engranaje en el menú de mods: calidad de la ordenación (Fast, Normal, Best), si se pueden girar los objetos, si se pueden mover las máquinas, qué hace la tecla, y mensajes.
+
+[h2]Conviene saber[/h2]
+[list]
+[*]Los textos del mod dentro del juego aún no están en español y aparecen en inglés.
+[*]El mod no sabe qué máquinas necesitan a sus vecinas. Fíjalas o activa «Do not move machines» (no mover máquinas).
+[*]Con algunas formas y objetos fijados es imposible no dejar huecos. En ese caso, el mod deja los menos que pueda.
+[*]No se ha probado junto con otros mods de ordenación.
+[/list]
+
+[h2]Comentarios[/h2]
+Las sugerencias y opiniones son bienvenidas en los comentarios. Si ves errores en esta traducción, avísame.
+El código fuente de este mod está en [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHub[/url].
+
+[h2]Créditos[/h2]
+La forma en que el mod trabaja con el menú y el inventario del juego sigue a [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]código fuente[/url], licencia MIT, incluida en la carpeta del mod). El algoritmo de colocación es propio.

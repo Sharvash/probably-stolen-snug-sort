@@ -1,0 +1,36 @@
+[b]Mais espaço livre no mesmo contêiner, sem trapaças.[/b]
+
+Adiciona duas opções ao menu de organização do próprio jogo (clique com o botão direito em uma célula vazia de um contêiner):
+[list]
+[*][b]Top · Compact[/b]: organiza os itens sem deixar buracos e reúne as células livres no canto inferior direito, em um bloco sempre que possível, para caber mais itens.
+[*][b]Top · Compact by Type[/b]: armas com armas, comida com comida, e também de forma compacta.
+[/list]
+Itens idênticos ficam juntos sempre que possível. As novas opções são turquesa, para você distingui-las das do jogo.
+
+Ou aponte para um contêiner e pressione a [b]tecla de organizar[/b]: defina-a nas opções do jogo, na seção de teclas.
+
+[h2]Sem trapaças[/h2]
+O mod só move e gira itens, e não pede nenhuma permissão.
+[list]
+[*]Itens fixados ficam onde estão. Se eles atrapalharem no canto inferior direito, as células livres podem ser reunidas entre eles.
+[*]A função do jogo de desfazer a organização também funciona com estas opções.
+[*]Se o jogo recusar o novo lugar de um item, ele fica onde estava. Em caso de erro, a disposição anterior é restaurada.
+[/list]
+
+[h2]Configurações[/h2]
+Ícone de engrenagem no menu de mods: qualidade da organização (Fast, Normal, Best), se os itens podem ser girados, se as máquinas podem ser movidas, o que a tecla faz, e mensagens.
+
+[h2]Bom saber[/h2]
+[list]
+[*]Os textos do mod dentro do jogo ainda não estão em português e aparecem em inglês.
+[*]O mod não sabe quais máquinas precisam das vizinhas. Fixe-as ou ative "Do not move machines" (não mover máquinas).
+[*]Com algumas formas e itens fixados, é impossível não deixar buracos. Nesse caso, o mod deixa o mínimo que conseguir.
+[*]Não foi testado junto com outros mods de organização.
+[/list]
+
+[h2]Comentários[/h2]
+Sugestões e opiniões são bem-vindas nos comentários. Se encontrar erros nesta tradução, avise.
+O código-fonte deste mod está no [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHub[/url].
+
+[h2]Créditos[/h2]
+A forma como o mod trabalha com o menu e o inventário do jogo segue o [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]código-fonte[/url], licença MIT, incluída na pasta do mod). O algoritmo de organização é próprio.

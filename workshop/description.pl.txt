@@ -1,0 +1,36 @@
+[b]Więcej wolnego miejsca w tym samym pojemniku, bez oszukiwania.[/b]
+
+Dodaje dwie pozycje do menu sortowania w grze (kliknij prawym przyciskiem puste pole pojemnika):
+[list]
+[*][b]Top · Compact[/b]: układa przedmioty bez luk i zbiera wolne pola w prawym dolnym rogu, w miarę możliwości w jeden blok, żeby zmieściło się więcej.
+[*][b]Top · Compact by Type[/b]: broń z bronią, jedzenie z jedzeniem, i nadal ciasno.
+[/list]
+Identyczne przedmioty w miarę możliwości leżą obok siebie. Nowe pozycje są turkusowe, żeby łatwo było je odróżnić od pozycji z gry.
+
+Możesz też wskazać pojemnik kursorem i nacisnąć [b]klawisz sortowania[/b]: ustawisz go w opcjach gry, w części z klawiszami.
+
+[h2]Bez oszukiwania[/h2]
+Modyfikacja tylko przesuwa i obraca przedmioty i nie prosi o żadne uprawnienia.
+[list]
+[*]Przypięte przedmioty zostają na miejscu. Jeśli przeszkadzają w prawym dolnym rogu, wolne pola mogą zostać zebrane między nimi.
+[*]Cofanie sortowania w grze działa także dla tych pozycji.
+[*]Jeśli gra odrzuci nowe miejsce przedmiotu, zostaje on tam, gdzie był. Przy każdym błędzie wraca poprzedni układ.
+[/list]
+
+[h2]Ustawienia[/h2]
+Ikona koła zębatego w menu modyfikacji: jakość sortowania (Fast, Normal, Best), czy wolno obracać przedmioty, czy wolno przesuwać maszyny, co robi klawisz, oraz komunikaty.
+
+[h2]Warto wiedzieć[/h2]
+[list]
+[*]Teksty modyfikacji w grze nie są jeszcze po polsku i wyświetlają się po angielsku.
+[*]Modyfikacja nie wie, które maszyny potrzebują sąsiadów. Przypnij je albo włącz „Do not move machines” (nie przesuwaj maszyn).
+[*]Przy niektórych kształtach i przypiętych przedmiotach nie da się uniknąć luk. Wtedy modyfikacja zostawia ich tak mało, jak potrafi.
+[*]Nie sprawdzano działania razem z innymi modyfikacjami do sortowania.
+[/list]
+
+[h2]Opinie[/h2]
+Sugestie i opinie są mile widziane w komentarzach. Jeśli zauważysz błędy w tym tłumaczeniu, daj znać.
+Kod źródłowy tej modyfikacji jest na [url=https://github.com/Sharvash/probably-stolen-snug-sort]GitHubie[/url].
+
+[h2]Podziękowania[/h2]
+Sposób współpracy z menu i ekwipunkiem gry jest wzorowany na [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829206666]Smart Inventory Arrange[/url] ([url=https://github.com/lilibacon/SmartInventoryArrange]kod źródłowy[/url], licencja MIT, dołączona w folderze modyfikacji). Algorytm układania jest własny.
