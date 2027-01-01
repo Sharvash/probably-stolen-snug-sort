@@ -396,8 +396,12 @@ namespace SnugSort.Core
             result.Tries += tries;
             result.Before.Room = Room(start);
             result.After.Room = Room(result.Spots);
-            // The old layout may have had more use for its free cells. By type the grouping matters more.
-            if (_mode == PackMode.Compact && result.Improved && result.After.Room < result.Before.Room)
+            // The old layout may have had more use for its free cells. By type the grouping matters more, and in a container
+            // that is at least half empty there is room enough: there the items are gathered at the top in any case.
+            int cells = 0;
+            for (int y = 0; y < _h; y++) cells += Bits.Count(~_p.Blocked[y] & _full);
+            bool scarce = _area.Sum() * 2 > cells;
+            if (_mode == PackMode.Compact && scarce && result.Improved && result.After.Room < result.Before.Room)
             { result.Improved = false; result.Spots = start; result.After = result.Before; }
             return result;
         }

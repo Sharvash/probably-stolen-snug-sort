@@ -130,6 +130,40 @@ foreach (int ms in new[] { 150, 300, 1000, 3000 })
         if (ms == 3000) Console.WriteLine(Draw(pinnedBox, r.Spots, i => i.Id[0]));
     }
 
+// A few items strewn about a large container are gathered at the top, also when that leaves a little less room for large items.
+foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
+{
+    int apart = 0, again = 0, invalid = 0;
+    const int boxes = 60;
+    for (int seed = 0; seed < boxes; seed++)
+    {
+        var rnd = new Random(seed * 13 + 5);
+        var p = new PackProblem { Width = 12, Height = 8, Blocked = new ulong[8] };
+        var used = new bool[12, 8];
+        var list = new List<PackItem>();
+        for (int count = 2 + rnd.Next(3); list.Count < count;)
+        {
+            string size = new[] { "##", "###", "##/##", "###/###" }[rnd.Next(4)];
+            Pose[] poses = Poses(size, false);
+            int w = poses[0].Width, h = poses[0].Height, x = rnd.Next(13 - w), y = rnd.Next(9 - h);
+            if (Enumerable.Range(0, w * h).Any(c => used[x + c % w, y + c / w])) continue;
+            for (int c = 0; c < w * h; c++) used[x + c % w, y + c / w] = true;
+            list.Add(new PackItem { Id = size, Type = size, Poses = poses, Start = new Spot(0, x, y) });
+        }
+        p.Items = list.ToArray();
+        var r = Packer.Settle(p, mode, 200);
+        if (!Valid(p, r.Spots)) { invalid++; continue; }
+        if (r.After.Rows > 3) apart++;
+        var sorted = new PackProblem { Width = 12, Height = 8, Blocked = p.Blocked, Items = p.Items.Select((it, i) => {
+            var now = it.Poses[r.Spots[i].Pose];
+            return new PackItem { Id = it.Id, Type = it.Type, Start = new Spot(0, r.Spots[i].X, r.Spots[i].Y), Poses = new[] { now }.Concat(it.Poses.Where(q => q != now)).ToArray() }; }).ToArray() };
+        if (Packer.Settle(sorted, mode, 200).Improved) again++;
+    }
+    bool ok = apart == 0 && invalid == 0 && again == 0;
+    if (!ok) bad++;
+    Console.WriteLine($"{(ok ? "  ok    " : "  FAIL  ")}few items, {mode}, {boxes} boxes: left apart {apart}, moved again by a second sort {again}, invalid {invalid}");
+}
+
 // Sorting the same container again must find nothing to do: the first sort goes on until nothing gets better.
 foreach (PackMode mode in new[] { PackMode.Compact, PackMode.ByType })
     foreach (var (name, start) in new[] { ("real", RealBox.Load()), ("pinned", RealBox.LoadPinned()) })
